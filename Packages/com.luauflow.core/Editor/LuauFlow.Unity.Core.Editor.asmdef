@@ -1,0 +1,5 @@
+{
+  "name": "LuauFlow.Unity.Core.Editor",
+  "references": ["LuauFlow.Unity.Core"],
+  "includePlatforms": ["Editor"]
+}

@@ -1,0 +1,6 @@
+<linker>
+  <assembly fullname="LuauFlow.Runtime" preserve="all" />
+  <assembly fullname="LuauFlow.Protocol" preserve="all" />
+  <assembly fullname="LuauFlow.Object" preserve="all" ignoreIfMissing="1" />
+  <assembly fullname="LuauFlow.ECS" preserve="all" ignoreIfMissing="1" />
+</linker>

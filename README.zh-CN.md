@@ -1,0 +1,58 @@
+# LuauFlow Unity SDK
+
+[English](README.md) · 简体中文 · [Unity 接入指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/07-Unity-Integration.md)
+
+在 Unity 中运行 Luau 状态机。Core 管理 VM 与逻辑时钟，Object 连接 GameObject，Entities 按批次派发命令。两种宿主可以共用同一个 Runtime。移动、动画等动作由项目执行。
+
+## 安装 0.1.0
+
+先安装 Git，再将需要的条目合并到项目 `Packages/manifest.json` 的 `dependencies`。每种配置都要显式保留 Core。各包使用相同标签，将项目的 `Packages/packages-lock.json` 一起纳入版本管理。
+
+```json
+{
+  "dependencies": {
+    "com.luauflow.core": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.core#v0.1.0",
+    "com.luauflow.object": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.object#v0.1.0",
+    "com.luauflow.entities": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.entities#v0.1.0"
+  }
+}
+```
+
+| 包 | 适用场景 | 依赖 |
+| --- | --- | --- |
+| [Core](Packages/com.luauflow.core/README.md) | 所有项目，包括自定义宿主 | Win64 或 Linux x64 |
+| [Object](Packages/com.luauflow.object/README.md) | `LuauFlowAgent` 及 GameObject 执行器 | Core |
+| [Entities](Packages/com.luauflow.entities/README.md) | ECS 烘焙、固定步与 Job 回执 | Core 与 Unity Entities 1.3.14 |
+
+主验 Unity 6000.3.18f1。Core 和 Object 同时验证 2022.3.14f1。Entities 1.3.14 要求至少 2022.3.20f1。Win64 Object 验证 Mono 及 IL2CPP High，混合宿主验证 IL2CPP High。Linux x64 覆盖原生库与托管宿主测试。
+
+## 启动第一个 World
+
+创建 `Assets/StreamingAssets/LuauFlow/Scripts/Game/main.luau`，写入 `return require("@luauflow/boot")`。将下列 `StartWorld.cs` 挂在场景对象上，即可启动空的 Core World。
+
+```csharp
+using LuauFlow.Runtime;
+using LuauFlow.Unity.Core;
+using UnityEngine;
+
+public sealed class StartWorld : MonoBehaviour
+{
+    private LuauFlowRuntime world;
+
+    void Start() => world = LuauFlowWorld.Start(
+        new LuauFlowOptions(LuauFlowWorld.CreateScriptSource(), "@game/main"), null);
+
+    void OnDestroy()
+    {
+        if (world != null && LuauFlowWorld.Current == world) LuauFlowWorld.Shutdown();
+    }
+}
+```
+
+默认由 FixedUpdate 驱动。[接入指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/07-Unity-Integration.md) 提供可移动的角色示例、ECS World 绑定方法和动作票据说明。项目使用自定义 asmdef 时，需引用对应的 Unity 适配程序集。
+
+Core 从包内读取 `@luauflow` 和 `@luauflow-gen`。构建扩展自动把框架和生成协议加入 Player 的 StreamingAssets，并提供裁剪规则。项目 Assets 只需维护自己的脚本。本仓库提供安装包及隔离的测试输入，[核心仓库](https://github.com/LuauFlow/LuauFlow) 提供原生与托管源码。
+
+## 许可
+
+[Apache-2.0](LICENSE) · [NOTICE](NOTICE) · [Luau 和 Lua 许可](Packages/com.luauflow.core/Third%20Party%20Notices.md)

@@ -1,0 +1,9 @@
+{
+  "name": "com.luauflow.core",
+  "version": "0.1.0",
+  "displayName": "LuauFlow Core",
+  "unity": "2022.3",
+  "dependencies": {},
+  "description": "LuauFlow runtime, binary protocols, framework scripts and desktop native plugins.",
+  "license": "Apache-2.0"
+}

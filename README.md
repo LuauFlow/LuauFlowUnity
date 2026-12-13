@@ -1,0 +1,58 @@
+# LuauFlow for Unity
+
+English · [简体中文](README.zh-CN.md) · [Unity integration guide](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/07-Unity-Integration.md)
+
+Run Luau state machines in a Unity project. Core owns the VM and the frame clock. Add Object for GameObjects, Entities for batch dispatch, or both for one shared simulation. Your project implements movement, animation and other actions.
+
+## Install 0.1.0
+
+Install Git and merge the entries you need into `Packages/manifest.json`. Always include Core explicitly. Use the same tag for each package and commit your project's `Packages/packages-lock.json`.
+
+```json
+{
+  "dependencies": {
+    "com.luauflow.core": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.core#v0.1.0",
+    "com.luauflow.object": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.object#v0.1.0",
+    "com.luauflow.entities": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.entities#v0.1.0"
+  }
+}
+```
+
+| Package | Keep this entry for | Requirements |
+| --- | --- | --- |
+| [Core](Packages/com.luauflow.core/README.md) | Every installation, including a custom host | Win64 or Linux x64 |
+| [Object](Packages/com.luauflow.object/README.md) | `LuauFlowAgent` and GameObject executors | Core |
+| [Entities](Packages/com.luauflow.entities/README.md) | ECS authoring, fixed steps and Job receipts | Core and Unity Entities 1.3.14 |
+
+Unity 6000.3.18f1 is the primary Editor. Core and Object also target 2022.3.14f1. Entities 1.3.14 requires at least 2022.3.20f1. Win64 Player checks cover Mono and IL2CPP with High stripping for Object, and IL2CPP High for mixed hosts. Linux x64 coverage is native and managed host testing.
+
+## First script
+
+Create `Assets/StreamingAssets/LuauFlow/Scripts/Game/main.luau` containing `return require("@luauflow/boot")`. To start an empty Core world, attach the following `StartWorld.cs` to a scene object.
+
+```csharp
+using LuauFlow.Runtime;
+using LuauFlow.Unity.Core;
+using UnityEngine;
+
+public sealed class StartWorld : MonoBehaviour
+{
+    private LuauFlowRuntime world;
+
+    void Start() => world = LuauFlowWorld.Start(
+        new LuauFlowOptions(LuauFlowWorld.CreateScriptSource(), "@game/main"), null);
+
+    void OnDestroy()
+    {
+        if (world != null && LuauFlowWorld.Current == world) LuauFlowWorld.Shutdown();
+    }
+}
+```
+
+The default clock advances on FixedUpdate. The [guide](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/07-Unity-Integration.md) replaces this bootstrap with a moving agent, shows how to bind an ECS world and explains completion tickets. A project with its own assembly definition must reference the Unity adapter assemblies it uses.
+
+Core resolves `@luauflow` and `@luauflow-gen` from the installed package. Build hooks include the scripts in StreamingAssets and provide the linker rules. No SDK files are generated under Assets. The Git repository contains installable packages and isolated test inputs. Clone the [core repository](https://github.com/LuauFlow/LuauFlow) for the native and managed sources.
+
+## License
+
+[Apache-2.0](LICENSE) · [NOTICE](NOTICE) · [Luau and Lua licenses](Packages/com.luauflow.core/Third%20Party%20Notices.md)

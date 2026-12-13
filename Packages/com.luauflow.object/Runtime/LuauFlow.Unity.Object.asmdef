@@ -1,0 +1,7 @@
+{
+  "name": "LuauFlow.Unity.Object",
+  "references": [
+    "LuauFlow.Unity.Core"
+  ],
+  "autoReferenced": true
+}

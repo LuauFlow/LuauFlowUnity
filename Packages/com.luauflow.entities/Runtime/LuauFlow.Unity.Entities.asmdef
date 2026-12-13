@@ -1,0 +1,16 @@
+{
+  "name": "LuauFlow.Unity.Entities",
+  "references": [
+    "LuauFlow.Unity.Core",
+    "Unity.Entities",
+    "Unity.Entities.Hybrid",
+    "Unity.Collections",
+    "Unity.Burst",
+    "Unity.Mathematics"
+  ],
+  "versionDefines": [
+    { "name": "com.unity.entities", "expression": "1.3.14", "define": "LF_HAS_ENTITIES" }
+  ],
+  "defineConstraints": [ "LF_HAS_ENTITIES" ],
+  "autoReferenced": true
+}
