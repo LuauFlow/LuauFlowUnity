@@ -21,7 +21,7 @@ Install Git and merge the entries you need into `Packages/manifest.json`. Always
 | Package | Keep this entry for | Requirements |
 | --- | --- | --- |
 | [Core](Packages/com.luauflow.core/README.md) | Every installation, including a custom host | Win64 or Linux x64 |
-| [Object](Packages/com.luauflow.object/README.md) | `LuauFlowAgent` and GameObject executors | Core |
+| [Object](Packages/com.luauflow.object/README.md) | [`LuauFlowAgent`](Packages/com.luauflow.object/Runtime/LuauFlowAgent.cs) and GameObject executors | Core |
 | [Entities](Packages/com.luauflow.entities/README.md) | ECS authoring, fixed steps and Job receipts | Core and Unity Entities 1.3.14 |
 
 Unity 6000.3.18f1 is the primary Editor. Core and Object also target 2022.3.14f1. Entities 1.3.14 requires at least 2022.3.20f1. Win64 Player checks cover Mono and IL2CPP with High stripping for Object, and IL2CPP High for mixed hosts. Linux x64 coverage is native and managed host testing.
@@ -51,7 +51,7 @@ public sealed class StartWorld : MonoBehaviour
 
 The default clock advances on FixedUpdate. The [guide](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/07-Unity-Integration.md) replaces this bootstrap with a moving agent, shows how to bind an ECS world and explains completion tickets. A project with its own assembly definition must reference the Unity adapter assemblies it uses.
 
-Core resolves `@luauflow` and `@luauflow-gen` from the installed package. Build hooks include the scripts in StreamingAssets and provide the linker rules. No SDK files are generated under Assets. The Git repository contains installable packages and isolated test inputs. Clone the [core repository](https://github.com/LuauFlow/LuauFlow) for the native and managed sources.
+Core resolves [`@luauflow`](Packages/com.luauflow.core/Scripts~/LuauFlow) and [`@luauflow-gen`](Packages/com.luauflow.core/Scripts~/Generated) from the installed package. [Build hooks](Packages/com.luauflow.core/Editor/LuauFlowBuildProcessor.cs) include the scripts in StreamingAssets and provide the [linker rules](Packages/com.luauflow.core/Linker~/link.xml). No SDK files are generated under Assets. The Git repository contains installable packages and isolated test inputs. Clone the [core repository](https://github.com/LuauFlow/LuauFlow) for the native and managed sources.
 
 ## License
 

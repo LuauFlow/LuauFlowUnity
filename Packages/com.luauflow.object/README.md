@@ -11,8 +11,8 @@ Merge these entries into `Packages/manifest.json`.
 }
 ```
 
-Object connects GameObjects to the shared runtime. Pass `LuauFlowAgent.Configure` to `LuauFlowWorld.Start`. Add a component implementing `ILuauFlowIntentExecutor` and a `LuauFlowAgent` to the same inactive object, set its script name, then enable it. Match cancellation by token, copy the ticket for delayed work and call `LuauFlowAgent.Complete` once per accepted host action. Stop pending work on unbind.
+Object connects GameObjects to the shared runtime. Pass `LuauFlowAgent.Configure` to `LuauFlowWorld.Start`. Add a component implementing `ILuauFlowIntentExecutor` and a [`LuauFlowAgent`](./Runtime/LuauFlowAgent.cs) to the same inactive object, set its script name, then enable it. Match cancellation by token, copy the ticket for delayed work and call `LuauFlowAgent.Complete` once per accepted host action. Stop pending work on unbind.
 
-Object has no dependency on Unity Entities. `Tests~` contains inputs for the isolated SDK checks.
+Object has no dependency on Unity Entities. [`Tests~`](./Tests~) contains inputs for the isolated SDK checks.
 
 [English guide](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/07-Unity-Integration.md) · [中文指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/07-Unity-Integration.md) · [License](LICENSE.md) · [Notice](NOTICE.md)

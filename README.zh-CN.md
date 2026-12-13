@@ -21,7 +21,7 @@
 | 包 | 适用场景 | 依赖 |
 | --- | --- | --- |
 | [Core](Packages/com.luauflow.core/README.md) | 所有项目，包括自定义宿主 | Win64 或 Linux x64 |
-| [Object](Packages/com.luauflow.object/README.md) | `LuauFlowAgent` 及 GameObject 执行器 | Core |
+| [Object](Packages/com.luauflow.object/README.md) | [`LuauFlowAgent`](Packages/com.luauflow.object/Runtime/LuauFlowAgent.cs) 及 GameObject 执行器 | Core |
 | [Entities](Packages/com.luauflow.entities/README.md) | ECS 烘焙、固定步与 Job 回执 | Core 与 Unity Entities 1.3.14 |
 
 主验 Unity 6000.3.18f1。Core 和 Object 同时验证 2022.3.14f1。Entities 1.3.14 要求至少 2022.3.20f1。Win64 Object 验证 Mono 及 IL2CPP High，混合宿主验证 IL2CPP High。Linux x64 覆盖原生库与托管宿主测试。
@@ -51,7 +51,7 @@ public sealed class StartWorld : MonoBehaviour
 
 默认由 FixedUpdate 驱动。[接入指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/07-Unity-Integration.md) 提供可移动的角色示例、ECS World 绑定方法和动作票据说明。项目使用自定义 asmdef 时，需引用对应的 Unity 适配程序集。
 
-Core 从包内读取 `@luauflow` 和 `@luauflow-gen`。构建扩展自动把框架和生成协议加入 Player 的 StreamingAssets，并提供裁剪规则。项目 Assets 只需维护自己的脚本。本仓库提供安装包及隔离的测试输入，[核心仓库](https://github.com/LuauFlow/LuauFlow) 提供原生与托管源码。
+Core 从包内读取 [`@luauflow`](Packages/com.luauflow.core/Scripts~/LuauFlow) 和 [`@luauflow-gen`](Packages/com.luauflow.core/Scripts~/Generated)。[构建扩展](Packages/com.luauflow.core/Editor/LuauFlowBuildProcessor.cs)自动把框架和生成协议加入 Player 的 StreamingAssets，并提供[裁剪规则](Packages/com.luauflow.core/Linker~/link.xml)。项目 Assets 只需维护自己的脚本。本仓库提供安装包及隔离的测试输入，[核心仓库](https://github.com/LuauFlow/LuauFlow) 提供原生与托管源码。
 
 ## 许可
 
