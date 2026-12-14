@@ -1,6 +1,6 @@
-# Luau 0.748
+# Luau 0.750
 
-https://github.com/luau-lang/luau/tree/0.748
+https://github.com/luau-lang/luau/tree/0.750
 
 MIT License
 
