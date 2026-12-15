@@ -1,6 +1,6 @@
 # LuauFlow Unity SDK
 
-[English](README.md) · 简体中文 · [Unity 接入指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/07-Unity-Integration.md)
+[English](README.md) · 简体中文 · [Unity 接入指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md)
 
 在 Unity 中运行 Luau 状态机。Core 管理 VM 与逻辑时钟，Object 连接 GameObject，Entities 按批次派发命令。两种宿主可以共用同一个 Runtime。移动、动画等动作由项目执行。
 
@@ -54,7 +54,7 @@ public sealed class StartWorld : MonoBehaviour
 }
 ```
 
-默认由 FixedUpdate 驱动。[接入指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/07-Unity-Integration.md) 提供可移动的角色示例、ECS World 绑定方法和动作票据说明。项目使用自定义 asmdef 时，需引用对应的 Unity 适配程序集。
+默认由 FixedUpdate 驱动。[接入指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md) 提供可移动的角色示例、ECS World 绑定方法和动作票据说明。项目使用自定义 asmdef 时，需引用对应的 Unity 适配程序集。
 
 Core 从包内读取 [`@luauflow`](Packages/com.luauflow.core/Scripts~/LuauFlow) 和 [`@luauflow-gen`](Packages/com.luauflow.core/Scripts~/Generated)。[构建扩展](Packages/com.luauflow.core/Editor/LuauFlowBuildProcessor.cs)自动把框架和生成协议加入 Player 的 StreamingAssets，并提供[裁剪规则](Packages/com.luauflow.core/Linker~/link.xml)。项目 Assets 只需维护自己的脚本。本仓库提供安装包及隔离的测试输入，[核心仓库](https://github.com/LuauFlow/LuauFlow) 提供原生与托管源码。
 
@@ -64,7 +64,7 @@ Core 从包内读取 [`@luauflow`](Packages/com.luauflow.core/Scripts~/LuauFlow)
 
 为 Agent 和 Authoring 设置相同的 `RuntimeKey`。同一实例内混合使用 Object 和 Entities 时，由 `EcsSystemGroup` 独占驱动。用 `LuauFlowEcsWorld.Find(manager, key)` 取对应桥接。各自的策略、逻辑帧、回执与故障独立。旧世代的票据不得用于重启后的实例。业务授权和跨实例事件转换由项目实现。
 
-[多实例接入示例与策略配置](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/08-Runtime-Isolation-and-Extensibility.md)
+[多实例接入示例](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#instances) · [Unity 开发工具链](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#tools) · [Player 与 IL2CPP](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#player) · [访问策略与配额](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/07-Advanced-Topics.md#modules)
 
 ## 许可
 

@@ -15,4 +15,6 @@ Object connects GameObjects to the shared runtime. Pass `LuauFlowAgent.Configure
 
 Object has no dependency on Unity Entities. [`Tests~`](./Tests~) contains inputs for the isolated SDK checks.
 
-[English guide](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/07-Unity-Integration.md) · [中文指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/07-Unity-Integration.md) · [License](LICENSE.md) · [Notice](NOTICE.md)
+[English guide](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/06-Unity-Integration.md) · [中文指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md)
+
+[Object example](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/06-Unity-Integration.md#object) · [Object 示例](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#object) · [License](LICENSE.md) · [Notice](NOTICE.md)

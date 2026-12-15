@@ -16,4 +16,6 @@ Put your entry module at `Assets/StreamingAssets/LuauFlow/Scripts/Game/main.luau
 
 See [Luau and Lua notices](Third%20Party%20Notices.md).
 
-[English guide](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/07-Unity-Integration.md) · [中文指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/07-Unity-Integration.md) · [License](LICENSE.md) · [Notice](NOTICE.md)
+[English guide](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/06-Unity-Integration.md) · [中文指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md)
+
+[World setup](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/06-Unity-Integration.md#world) · [World 配置](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#world) · [License](LICENSE.md) · [Notice](NOTICE.md)

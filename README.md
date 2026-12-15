@@ -1,6 +1,6 @@
 # LuauFlow for Unity
 
-English · [简体中文](README.zh-CN.md) · [Unity integration guide](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/07-Unity-Integration.md)
+English · [简体中文](README.zh-CN.md) · [Unity integration guide](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/06-Unity-Integration.md)
 
 Run Luau state machines in a Unity project. Core owns the VM and the frame clock. Add Object for GameObjects, Entities for batch dispatch, or both for one shared simulation. Your project implements movement, animation and other actions.
 
@@ -54,7 +54,7 @@ public sealed class StartWorld : MonoBehaviour
 }
 ```
 
-The default clock advances on FixedUpdate. The [guide](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/07-Unity-Integration.md) replaces this bootstrap with a moving agent, shows how to bind an ECS world and explains completion tickets. A project with its own assembly definition must reference the Unity adapter assemblies it uses.
+The default clock advances on FixedUpdate. The [guide](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/06-Unity-Integration.md) replaces this bootstrap with a moving agent, shows how to bind an ECS world and explains completion tickets. A project with its own assembly definition must reference the Unity adapter assemblies it uses.
 
 Core resolves [`@luauflow`](Packages/com.luauflow.core/Scripts~/LuauFlow) and [`@luauflow-gen`](Packages/com.luauflow.core/Scripts~/Generated) from the installed package. [Build hooks](Packages/com.luauflow.core/Editor/LuauFlowBuildProcessor.cs) include the scripts in StreamingAssets and provide the [linker rules](Packages/com.luauflow.core/Linker~/link.xml). No SDK files are generated under Assets. The Git repository contains installable packages and isolated test inputs. Clone the [core repository](https://github.com/LuauFlow/LuauFlow) for the native and managed sources.
 
@@ -64,7 +64,7 @@ Core resolves [`@luauflow`](Packages/com.luauflow.core/Scripts~/LuauFlow) and [`
 
 Give Agent and Authoring the matching `RuntimeKey`. When mixing Object and Entities in one instance, let `EcsSystemGroup` own its clock. Find the bridge with `LuauFlowEcsWorld.Find(manager, key)`. Each instance owns its policy, frames, receipts and failures. Discard old tickets after reboot. The project defines authorization rules and translates cross-instance events.
 
-[Multi-world example and policy configuration](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/08-Runtime-Isolation-and-Extensibility.md)
+[Multi-world example](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/06-Unity-Integration.md#instances) · [Unity development tools](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/06-Unity-Integration.md#tools) · [Player and IL2CPP](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/06-Unity-Integration.md#player) · [Policies and limits](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/07-Advanced-Topics.md#modules)
 
 ## License
 

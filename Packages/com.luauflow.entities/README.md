@@ -16,4 +16,6 @@ Requires Unity Entities 1.3.14 and Unity 2022.3.20f1 or newer. Tested on 6000.3.
 
 The Object package is optional. [`Tests~`](./Tests~) contains isolated mixed-host validation inputs.
 
-[English guide](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/07-Unity-Integration.md) · [中文指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/07-Unity-Integration.md) · [License](LICENSE.md) · [Notice](NOTICE.md)
+[English guide](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/06-Unity-Integration.md) · [中文指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md)
+
+[Entities setup](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/06-Unity-Integration.md#ecs) · [Entities 接入](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#ecs) · [License](LICENSE.md) · [Notice](NOTICE.md)
