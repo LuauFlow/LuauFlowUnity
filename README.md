@@ -4,19 +4,24 @@ English · [简体中文](README.zh-CN.md) · [Unity integration guide](https://
 
 Run Luau state machines in a Unity project. Core owns the VM and the frame clock. Add Object for GameObjects, Entities for batch dispatch, or both for one shared simulation. Your project implements movement, animation and other actions.
 
-## Install 0.1.0
+## Install 0.2.0
 
 Install Git and merge the entries you need into `Packages/manifest.json`. Always include Core explicitly. Use the same tag for each package and commit your project's `Packages/packages-lock.json`.
 
 ```json
 {
   "dependencies": {
-    "com.luauflow.core": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.core#v0.1.0",
-    "com.luauflow.object": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.object#v0.1.0",
-    "com.luauflow.entities": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.entities#v0.1.0"
+    "com.luauflow.core": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.core#v0.2.0",
+    "com.luauflow.object": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.object#v0.2.0",
+    "com.unity.entities": "1.3.14",
+    "com.luauflow.entities": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.entities#v0.2.0"
   }
 }
 ```
+
+For GameObjects alone, keep Core and Object. For ECS alone, keep Core, LuauFlow Entities and `com.unity.entities`. The example pins Unity Entities 1.3.14 to reproduce the tested setup. Projects already using a compatible version can retain it.
+
+To upgrade, change all installed LuauFlow Git URLs to `#v0.2.0` together. After resolution, check that all LuauFlow entries in `Packages/packages-lock.json` have `source` set to `git` and share the same `hash`.
 
 | Package | Keep this entry for | Requirements |
 | --- | --- | --- |
@@ -53,11 +58,13 @@ The default clock advances on FixedUpdate. The [guide](https://github.com/LuauFl
 
 Core resolves [`@luauflow`](Packages/com.luauflow.core/Scripts~/LuauFlow) and [`@luauflow-gen`](Packages/com.luauflow.core/Scripts~/Generated) from the installed package. [Build hooks](Packages/com.luauflow.core/Editor/LuauFlowBuildProcessor.cs) include the scripts in StreamingAssets and provide the [linker rules](Packages/com.luauflow.core/Linker~/link.xml). No SDK files are generated under Assets. The Git repository contains installable packages and isolated test inputs. Clone the [core repository](https://github.com/LuauFlow/LuauFlow) for the native and managed sources.
 
-## Multiple runtimes in the Phase 7 source tree
+## Multiple runtimes in one Unity session
 
-This section requires the matching local sources and libraries. The published `v0.1.0` tag has the single-instance API shown above. Keep `LuauFlowWorld.Start` for the default world. Use `LuauFlowWorld.Create(7, options, LuauFlowAgent.Configure)` for a second Object world, `LuauFlowWorld.Get(7)` for lookup and `LuauFlowWorld.Destroy(7)` for teardown. `CreateScriptSource(scriptsRoot)` accepts a separate script directory containing a `Game` subfolder.
+[`v0.2.0`](https://github.com/LuauFlow/LuauFlowUnity/tree/v0.2.0) includes independent runtimes, access policies and resource limits. Keep `LuauFlowWorld.Start` for the default world (key 0). Use `LuauFlowWorld.Create(7, options, LuauFlowAgent.Configure)` for a second Object world, `LuauFlowWorld.Get(7)` for lookup and `LuauFlowWorld.Destroy(7)` for teardown. `CreateScriptSource(scriptsRoot)` accepts a separate script directory containing a `Game` subfolder.
 
 Give Agent and Authoring the matching `RuntimeKey`. When mixing Object and Entities in one instance, let `EcsSystemGroup` own its clock. Find the bridge with `LuauFlowEcsWorld.Find(manager, key)`. Each instance owns its policy, frames, receipts and failures. Discard old tickets after reboot. The project defines authorization rules and translates cross-instance events.
+
+[Multi-world example and policy configuration](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/08-Runtime-Isolation-and-Extensibility.md)
 
 ## License
 

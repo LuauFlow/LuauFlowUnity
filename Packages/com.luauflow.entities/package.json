@@ -1,10 +1,10 @@
 {
   "name": "com.luauflow.entities",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "LuauFlow Entities",
   "unity": "2022.3",
   "dependencies": {
-    "com.luauflow.core": "0.1.0",
+    "com.luauflow.core": "0.2.0",
     "com.unity.entities": "1.3.14"
   },
   "unityRelease": "20f1",
