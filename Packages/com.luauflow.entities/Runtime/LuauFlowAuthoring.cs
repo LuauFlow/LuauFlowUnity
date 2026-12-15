@@ -9,6 +9,7 @@ namespace LuauFlow.Unity.Entities
     {
         public string ScriptName = "Agent";
         public uint SpawnFlags;
+        public uint RuntimeKey;
         public int ExecutorIndex;
 
         private sealed class AgentBaker : Baker<LuauFlowAuthoring>
@@ -18,7 +19,7 @@ namespace LuauFlow.Unity.Entities
                 AddComponent(GetEntity(TransformUsageFlags.None), new LuauFlowPendingSpawn
                 {
                     ScriptName = new FixedString128Bytes(source.ScriptName),
-                    Flags = source.SpawnFlags, ExecutorIndex = source.ExecutorIndex
+                    RuntimeKey = source.RuntimeKey, Flags = source.SpawnFlags, ExecutorIndex = source.ExecutorIndex
                 });
             }
         }

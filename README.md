@@ -53,6 +53,12 @@ The default clock advances on FixedUpdate. The [guide](https://github.com/LuauFl
 
 Core resolves [`@luauflow`](Packages/com.luauflow.core/Scripts~/LuauFlow) and [`@luauflow-gen`](Packages/com.luauflow.core/Scripts~/Generated) from the installed package. [Build hooks](Packages/com.luauflow.core/Editor/LuauFlowBuildProcessor.cs) include the scripts in StreamingAssets and provide the [linker rules](Packages/com.luauflow.core/Linker~/link.xml). No SDK files are generated under Assets. The Git repository contains installable packages and isolated test inputs. Clone the [core repository](https://github.com/LuauFlow/LuauFlow) for the native and managed sources.
 
+## Multiple runtimes in the Phase 7 source tree
+
+This section requires the matching local sources and libraries. The published `v0.1.0` tag has the single-instance API shown above. Keep `LuauFlowWorld.Start` for the default world. Use `LuauFlowWorld.Create(7, options, LuauFlowAgent.Configure)` for a second Object world, `LuauFlowWorld.Get(7)` for lookup and `LuauFlowWorld.Destroy(7)` for teardown. `CreateScriptSource(scriptsRoot)` accepts a separate script directory containing a `Game` subfolder.
+
+Give Agent and Authoring the matching `RuntimeKey`. When mixing Object and Entities in one instance, let `EcsSystemGroup` own its clock. Find the bridge with `LuauFlowEcsWorld.Find(manager, key)`. Each instance owns its policy, frames, receipts and failures. Discard old tickets after reboot. The project defines authorization rules and translates cross-instance events.
+
 ## License
 
 [Apache-2.0](LICENSE) · [NOTICE](NOTICE) · [Luau and Lua licenses](Packages/com.luauflow.core/Third%20Party%20Notices.md)

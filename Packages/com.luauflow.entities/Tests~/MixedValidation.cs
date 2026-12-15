@@ -43,6 +43,12 @@ public partial class ValidationExecutionSystem : SystemBase
         var bridge = LuauFlowEcsWorld.Active;
         if (bridge == null || !bridge.Manager.Equals(EntityManager) || MixedValidation.Instance == null) return;
         MixedValidation.Instance.Record(bridge);
+        Schedule(bridge);
+        var other = LuauFlowEcsWorld.Find(EntityManager, 1);
+        if (other != null) Schedule(other);
+    }
+    private void Schedule(LuauFlowEcsWorld bridge)
+    {
         var job = new ReceiptJob { Commands = bridge.Commands.AsArray(), Output = bridge.Receipts.AsParallelWriter() };
         var handle = job.Schedule(Dependency);
         Dependency = handle;
@@ -54,7 +60,37 @@ public sealed class MixedValidation : MonoBehaviour
 {
     public static MixedValidation Instance;
     // Measure 200 independent commands and 200 terminal receipts per fixed step.
-    private const int Active = 150; // The other 50 are Object executors.
+    private int Active => _second == null ? 150 : 75;
+    private int Population => _second == null ? 2000 : 1000;
+    private LuauFlowEcsWorld _second;
+    private string _mode;
+    private sealed class Timings
+    {
+        public readonly double[] Managed = new double[15000], Native = new double[15000], Wait = new double[15000];
+        public ulong VM;
+        public long GC;
+        public void Sample(LuauFlowEcsWorld world, int index)
+        {
+            if (!world.Runtime.TryGetStats(out var stats)) throw new InvalidOperationException("Stats missing");
+            VM = stats.VMBytes;
+            Native[index] = stats.NativeStepNanoseconds / 1000000.0;
+            Managed[index] = (world.LastDrainTicks + world.Runtime.LastManagedStepTicks)*1000.0/Stopwatch.Frequency;
+            Wait[index] = world.LastWaitTicks*1000.0/Stopwatch.Frequency;
+            GC += world.LastAllocated;
+        }
+        internal static string Summary(double[] samples, int count)
+        {
+            Array.Sort(samples, 0, count);
+            double sum = 0;
+            for (int i=0; i<count; ++i) sum += samples[i];
+            return $"{sum/count:F6}/{samples[(int)(count*.95)]:F6}/{samples[(int)(count*.99)]:F6}/{samples[count-1]:F6}";
+        }
+        public void Print(int key, int count)
+        {
+            Debug.Log($"LF_TIMING key={key} vmBytes={VM} gcBytes={GC} managed={Summary(Managed,count)} native={Summary(Native,count)} wait={Summary(Wait,count)}");
+        }
+    }
+    private readonly Timings _a = new Timings(), _b = new Timings();
     private sealed class Agent : ILuauFlowObjectBinding, ILuauFlowIntentExecutor
     {
         internal int Count;
@@ -108,12 +144,34 @@ public sealed class MixedValidation : MonoBehaviour
         return delta;
     }
 
+    private static void CheckWorldDisposal()
+    {
+        using (var temp = new World("LuauFlow disposal fence"))
+        {
+            temp.GetOrCreateSystemManaged<LuauFlowCleanupSystem>();
+            var manager = temp.EntityManager;
+            var options = new LuauFlowOptions(LuauFlowWorld.CreateScriptSource(), "@game/load")
+                { Driver = LuauFlowStepDriverMode.EcsSystemGroup, WatchdogMs = 0 };
+            for (uint key = 0; key < 3; ++key)
+                LuauFlowWorld.Create(key, options, r =>
+                {
+                    new LuauFlowEcsWorld(r, manager, new ushort[] { MoveTo.MessageId }, 16);
+                });
+            LuauFlowWorld.Get(2).Current.OnDisposed += () => LuauFlowWorld.Destroy(1);
+        }
+        if (LuauFlowEcsWorld.Active != null || LuauFlowWorld.Get(0) != null ||
+            LuauFlowWorld.Get(1) != null || LuauFlowWorld.Get(2) != null)
+            throw new InvalidOperationException("ECS disposal left a live world");
+        Debug.Log("LF_ECS_DISPOSAL_PASS");
+    }
+
     private void Start()
     {
         try
         {
             if (Application.isBatchMode)
             {
+                CheckWorldDisposal();
                 long small = CheckAllocationCounter(1);
                 long large = CheckAllocationCounter(512);
                 Debug.Log("LF_GC_PROBE tiny=" + small + " large=" + large);
@@ -121,23 +179,47 @@ public sealed class MixedValidation : MonoBehaviour
             var manager = World.DefaultGameObjectInjectionWorld.EntityManager;
             var options = new LuauFlowOptions(LuauFlowWorld.CreateScriptSource(), "@game/load")
                 { Driver = LuauFlowStepDriverMode.EcsSystemGroup, WatchdogMs = 0, Log = LuauFlowWorld.Log };
+            string[] args = Environment.GetCommandLineArgs();
+            int arg = Array.IndexOf(args, "-lfDual");
+            if (arg >= 0)
+            {
+                _mode = args[arg+1];
+                if (_mode == "static") options.Policy = new LfRuntimePolicy { Intents = new[] { MoveTo.MessageId } };
+                if (_mode == "dynamic") options.Policy = new LfRuntimePolicy
+                {
+                    AuthorizeIntent = (id, frame, message, subject, bytes, token) => message == MoveTo.MessageId
+                };
+            }
             var rt = LuauFlowWorld.Start(options, runtime =>
             {
                 _objects = new LuauFlowObjectHost(runtime);
                 _world = new LuauFlowEcsWorld(runtime, manager, new ushort[]{MoveTo.MessageId});
             });
             if (Application.isBatchMode) _world.AllocationCounter = AllocatedBytes;
+            LuauFlowObjectHost secondObjects = null;
+            if (_mode != null)
+            {
+                LuauFlowWorld.Create(1, options, runtime =>
+                {
+                    secondObjects = new LuauFlowObjectHost(runtime);
+                    _second = new LuauFlowEcsWorld(runtime, manager, new ushort[]{MoveTo.MessageId});
+                });
+                _second.AllocationCounter = AllocatedBytes;
+            }
             var script = new FixedString128Bytes("Agent");
             for (int i=0; i<=2000; ++i)
             {
                 var e = manager.CreateEntity(typeof(LuauFlowPendingSpawn));
                 if (i == 2000) _race = e;
-                manager.SetComponentData(e, new LuauFlowPendingSpawn { ScriptName = script, Flags = (uint)(i<Active || i==2000 ? 1 : 0) });
+                bool secondary = _second != null && i >= 1000 && i < 2000;
+                manager.SetComponentData(e, new LuauFlowPendingSpawn { ScriptName = script,
+                    RuntimeKey = secondary ? 1u : 0u, Flags = (uint)(i % Population < Active ? 1 : 0) });
             }
             for (int i=0; i<_agents.Length; i++)
             {
-                _agents[i] = new Agent { Host = _objects };
-                _objects.Bind(_agents[i]);
+                var host = _second != null && i >= 25 ? secondObjects : _objects;
+                _agents[i] = new Agent { Host = host };
+                host.Bind(_agents[i]);
             }
             Instance = this;
             Application.targetFrameRate = 30;
@@ -151,7 +233,10 @@ public sealed class MixedValidation : MonoBehaviour
         if (_failed) return;
         if (_lastRender == Time.frameCount) ++_multi;
         _lastRender = Time.frameCount;
-        if (bridge.BindingCount != (bridge.Frame == 1 ? 2001 : 2000)) { Fail("live ECS count"); return; }
+        if (_second != null && (_second.Frame != bridge.Frame || _second.BindingCount != 1000 ||
+            _second.Commands.Length != 75 || _second.Accepted != (int)(_second.Frame - 1)*75 || _second.Dropped != 0))
+        { Fail("second runtime receipt or frame mismatch"); return; }
+        if (bridge.BindingCount != (bridge.Frame == 1 ? Population+1 : Population)) { Fail("live ECS count"); return; }
         int active = bridge.Commands.Length;
         if (bridge.Frame == 1)
         {
@@ -170,10 +255,13 @@ public sealed class MixedValidation : MonoBehaviour
         if (_count >= _samples.Length) { Fail("sample capacity"); return; }
         for (int j = 0; j < _agents.Length; ++j)
             if (_agents[j].Count != bridge.Frame) { Fail("object step accounting"); return; }
-        _min = Math.Min(_min,active + _agents.Length);
+        _min = Math.Min(_min,active + (_second == null ? 0 : _second.Commands.Length) + _agents.Length);
+        _a.Sample(bridge, _count);
+        if (_second != null) _b.Sample(_second, _count);
         if (bridge.LastAllocated < 0) { Fail("allocation counter decreased"); return; }
         _gc += bridge.LastAllocated;
         double ms = (bridge.LastDrainTicks + LuauFlowWorld.Current.LastManagedStepTicks)*1000.0/Stopwatch.Frequency;
+        if (_second != null) ms += _b.Managed[_count];
         _samples[_count++] = ms;
         _total += ms;
         _max = Math.Max(_max,ms);
@@ -195,6 +283,16 @@ public sealed class MixedValidation : MonoBehaviour
         }
         if (_world.Accepted != (int)_world.Frame * Active || _world.Dropped != 1 || !_world.Receipts.IsEmpty())
         { Fail("final receipt drain"); return; }
+        if (_second != null)
+        {
+            _second.Complete();
+            while (_second.Receipts.TryDequeue(out var receipt))
+                if (_second.Host.Submit(receipt)) ++_second.Accepted;
+            if (_second.Accepted != (int)_second.Frame * Active || _b.GC != 0) { Fail("secondary receipts or GC"); return; }
+            _b.Print(1, _count);
+        }
+        _a.Print(0, _count);
+        Debug.Log("LF_TOTAL mode=" + (_mode ?? "single") + " managed=" + Timings.Summary(_samples, _count));
         Array.Sort(_samples,0,_count);
         double p95 = _samples[(int)(_count*0.95)], avg = _total/_count;
         if (!Application.isBatchMode)
@@ -211,9 +309,9 @@ public sealed class MixedValidation : MonoBehaviour
             " p95Ms=" + p95 + " maxMs=" + _max + " gcBytes=" + _gc + " minIntents=" + _min +
             " ecs=" + _world.BindingCount + " objects=" + _agents.Length + " steps=" + _world.Frame + " objectReceipts=" + (_world.Frame * _agents.Length) +
             " receipts=" + _world.Accepted + " stale=" + _world.Dropped + " multiStep=" + _multi);
-        if (_max > .5 || p95 > .5 || avg > .5 || _gc != 0 || _multi == 0 || !_raced || _min < 200) { Fail("performance gate"); return; }
+        if ((_second == null && (_max > .5 || p95 > .5 || avg > .5)) || _gc != 0 || _multi == 0 || !_raced || _min < 200) { Fail("performance gate"); return; }
         Instance = null;
-        LuauFlowWorld.Shutdown();
+        LuauFlowWorld.ShutdownAll();
         Debug.Log("LF_PLAYER_PASS mixed");
         Application.Quit(0);
     }

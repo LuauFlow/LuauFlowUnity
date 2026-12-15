@@ -15,13 +15,19 @@ namespace LuauFlow.Unity.Entities
     public struct LuauFlowPendingSpawn : IComponentData
     {
         public FixedString128Bytes ScriptName;
-        public uint Flags;
+        public uint Flags, RuntimeKey;
         public int ExecutorIndex;
     }
-    public struct LuauFlowEntityId : IComponentData { public LfHandle Value; }
+    public struct LuauFlowEntityId : IComponentData
+    {
+        public LfHandle Value;
+        public uint RuntimeKey;
+        public ulong RuntimeId;
+    }
     public struct LuauFlowCleanup : ICleanupComponentData
     {
         public LfHandle Value;
+        public ulong RuntimeId;
         public LuauFlowPendingSpawn Registration;
     }
 
@@ -38,7 +44,14 @@ namespace LuauFlow.Unity.Entities
 
     public sealed class LuauFlowEcsWorld : IEcsEntityKeyMap, IEcsIntentBatchExecutor, IDisposable
     {
-        public static LuauFlowEcsWorld Active { get; private set; }
+        private static readonly SortedList<uint, LuauFlowEcsWorld> Worlds = new();
+        public static LuauFlowEcsWorld Active => Worlds.TryGetValue(0, out var value) ? value : null;
+        public static LuauFlowEcsWorld Find(EntityManager manager, uint key) =>
+            Worlds.TryGetValue(key, out var value) && value.Manager.Equals(manager) ? value : null;
+        internal static int Count => Worlds.Count;
+        internal static LuauFlowEcsWorld At(int i) => Worlds.Values[i];
+        public uint RuntimeKey { get; }
+        public LuauFlowRuntime Runtime => _runtime;
         public readonly LuauFlowEcsHost Host;
         public readonly EntityManager Manager;
         public NativeList<IntentCommand> Commands;
@@ -47,9 +60,9 @@ namespace LuauFlow.Unity.Entities
         private int _usedBytes;
         public NativeQueue<EcsReceiptCandidate> Receipts;
         public uint Frame { get; internal set; }
-        public int Accepted, Dropped;
+        public int Accepted, Dropped, RefusedSpawns;
         public int BindingCount => _bindings.Count;
-        public long LastDrainTicks, LastAllocated;
+        public long LastDrainTicks, LastAllocated, LastWaitTicks;
         // Optional cumulative byte counter for verification. No dependency on a profiling backend.
         public Func<long> AllocationCounter { get; set; }
         internal long AllocationStart;
@@ -72,8 +85,9 @@ namespace LuauFlow.Unity.Entities
 
         public LuauFlowEcsWorld(LuauFlowRuntime runtime, EntityManager manager, ushort[] supported, int capacity = 4096)
         {
-            if (Active != null || runtime.DriverMode != LuauFlowStepDriverMode.EcsSystemGroup)
-                throw new InvalidOperationException("Expected a single ECS-driven world");
+            RuntimeKey = LuauFlowWorld.ContextFor(runtime).RuntimeKey;
+            if (Worlds.ContainsKey(RuntimeKey) || runtime.DriverMode != LuauFlowStepDriverMode.EcsSystemGroup)
+                throw new InvalidOperationException("Expected one ECS bridge for this runtime");
             _runtime = runtime;
             _drive = LuauFlowWorld.ClaimDriver(runtime);
             Manager = manager;
@@ -86,11 +100,20 @@ namespace LuauFlow.Unity.Entities
             Receipts = new NativeQueue<EcsReceiptCandidate>(Allocator.Persistent);
             runtime.OnRuntimeUnavailable += Unavailable;
             runtime.OnDisposed += Dispose;
-            Active = this;
+            Worlds.Add(RuntimeKey, this);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Reset() => Active?.Dispose();
+        private static void Reset() => DisposeWorlds(null);
+
+        internal static void DisposeWorlds(EntityManager? manager)
+        {
+            // OnDisposed can synchronously remove sibling runtimes from the live registry.
+            var owned = new LuauFlowEcsWorld[Worlds.Count];
+            Worlds.Values.CopyTo(owned, 0);
+            for (int i = owned.Length - 1; i >= 0; --i)
+                if (!manager.HasValue || owned[i].Manager.Equals(manager.Value)) owned[i].Dispose();
+        }
         private void Unavailable(ulong id, LfUnavailableReason reason)
         {
             _draining = false;
@@ -110,6 +133,7 @@ namespace LuauFlow.Unity.Entities
             foreach (var e in entities)
             {
                 var saved = Manager.GetComponentData<LuauFlowCleanup>(e);
+                if (saved.RuntimeId != id || saved.Registration.RuntimeKey != RuntimeKey) continue;
                 if (Manager.HasComponent<LuauFlowEntityId>(e))
                 {
                     Manager.RemoveComponent<LuauFlowEntityId>(e);
@@ -119,14 +143,25 @@ namespace LuauFlow.Unity.Entities
             }
         }
         public void Register(JobHandle handle) => _dependencies = JobHandle.CombineDependencies(_dependencies, handle);
-        public void Complete() { _dependencies.Complete(); _dependencies = default; }
+        public void Complete()
+        {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            _dependencies.Complete();
+            _dependencies = default;
+            LastWaitTicks = System.Diagnostics.Stopwatch.GetTimestamp() - start;
+        }
 
         internal static EcsEntityKey Key(Entity entity) => new EcsEntityKey(entity.Index, entity.Version);
         public static Entity EntityOf(EcsEntityKey key) => new Entity { Index = key.Index, Version = key.Version };
         public bool IsAlive(EcsEntityKey key) => Manager.Exists(EntityOf(key));
         public bool TryBind(EcsEntityKey key, LfHandle h)
         {
-            if (!IsAlive(key) || _bindings.ContainsKey(key)) return false;
+            if (!IsAlive(key) || _bindings.ContainsKey(key) || Manager.HasComponent<LuauFlowEntityId>(EntityOf(key))) return false;
+            for (int i = 0; i < Worlds.Count; ++i)
+            {
+                var other = At(i);
+                if (other != this && other.Manager.Equals(Manager) && other._bindings.ContainsKey(key)) return false;
+            }
             _bindings.Add(key, h);
             return true;
         }
@@ -155,10 +190,17 @@ namespace LuauFlow.Unity.Entities
         {
             var entity = EntityOf(key);
             if (!_bindings.TryGetValue(key, out h)) return false;
+            LuauFlowEntityId id;
             if (_draining)
-                return _receiptIds.TryGetComponent(entity, out var id) && id.Value.Raw == h.Raw;
-            return Manager.HasComponent<LuauFlowEntityId>(entity) &&
-                Manager.GetComponentData<LuauFlowEntityId>(entity).Value.Raw == h.Raw;
+            {
+                if (!_receiptIds.TryGetComponent(entity, out id)) return false;
+            }
+            else
+            {
+                if (!Manager.HasComponent<LuauFlowEntityId>(entity)) return false;
+                id = Manager.GetComponentData<LuauFlowEntityId>(entity);
+            }
+            return id.RuntimeKey == RuntimeKey && id.RuntimeId == _runtime.RuntimeId && id.Value.Raw == h.Raw;
         }
         public void Unbind(EcsEntityKey key, LfHandle h)
         {
@@ -208,7 +250,7 @@ namespace LuauFlow.Unity.Entities
             if (Commands.IsCreated) Commands.Dispose();
             if (Payloads.IsCreated) Payloads.Dispose();
             if (Receipts.IsCreated) Receipts.Dispose();
-            if (Active == this) Active = null;
+            Worlds.Remove(RuntimeKey);
         }
     }
 }

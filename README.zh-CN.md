@@ -53,6 +53,12 @@ public sealed class StartWorld : MonoBehaviour
 
 Core 从包内读取 [`@luauflow`](Packages/com.luauflow.core/Scripts~/LuauFlow) 和 [`@luauflow-gen`](Packages/com.luauflow.core/Scripts~/Generated)。[构建扩展](Packages/com.luauflow.core/Editor/LuauFlowBuildProcessor.cs)自动把框架和生成协议加入 Player 的 StreamingAssets，并提供[裁剪规则](Packages/com.luauflow.core/Linker~/link.xml)。项目 Assets 只需维护自己的脚本。本仓库提供安装包及隔离的测试输入，[核心仓库](https://github.com/LuauFlow/LuauFlow) 提供原生与托管源码。
 
+## Phase 7 源码版的多实例接入
+
+本节使用本地源码与配套运行库。已发布的 `v0.1.0` 仅提供前文所述的单实例入口。开发版仍以 `LuauFlowWorld.Start` 启动默认世界。另一个实例可调用 `LuauFlowWorld.Create(7, options, LuauFlowAgent.Configure)`，通过 `LuauFlowWorld.Get(7)` 查询并用 `LuauFlowWorld.Destroy(7)` 释放。`CreateScriptSource(scriptsRoot)` 接收包含 `Game` 子目录的独立脚本根。
+
+为 Agent 和 Authoring 设置相同的 `RuntimeKey`。同一实例内混合使用 Object 和 Entities 时，由 `EcsSystemGroup` 独占驱动。用 `LuauFlowEcsWorld.Find(manager, key)` 取对应桥接。各自的策略、逻辑帧、回执与故障独立。旧世代的票据不得用于重启后的实例。业务授权和跨实例事件转换由项目实现。
+
 ## 许可
 
 [Apache-2.0](LICENSE) · [NOTICE](NOTICE) · [Luau 和 Lua 许可](Packages/com.luauflow.core/Third%20Party%20Notices.md)

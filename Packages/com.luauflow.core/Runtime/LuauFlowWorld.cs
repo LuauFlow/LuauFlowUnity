@@ -16,37 +16,110 @@ namespace LuauFlow.Unity.Core
     public static class LuauFlowWorld
     {
         public static string ScriptRoot => Path.Combine(Application.streamingAssetsPath, "LuauFlow", "Scripts");
-        public static ILuauFlowScriptSource CreateScriptSource() => new UnityScriptSource();
-        public static LuauFlowRuntime Current { get; private set; }
+        public static ILuauFlowScriptSource CreateScriptSource() => new UnityScriptSource(ScriptRoot);
+        public static ILuauFlowScriptSource CreateScriptSource(string scriptsRoot) => new UnityScriptSource(scriptsRoot);
+        private static readonly SortedList<uint, LuauFlowWorldContext> Worlds = new();
+        private static bool _installed, _starting, _closing;
+        internal static bool Driving;
+        public static LuauFlowRuntime Current => Get(0)?.Current;
         public static event Action BeforeStep;
         public static event Action AfterStep;
-        private static LuauFlowStepDriverToken _driver;
-        private static uint _frame;
-        private static ulong _runtimeId;
-        private static bool _driving, _hasFrame, _claimed, _starting;
-        private static LuauFlowRuntime _configuring;
-        public static Func<uint, double, LfStepStatus> ClaimDriver(LuauFlowRuntime runtime)
+        internal static void RaiseBefore() => BeforeStep?.Invoke();
+        internal static void RaiseAfter() => AfterStep?.Invoke();
+
+        public static LuauFlowWorldContext Get(uint runtimeKey) =>
+            Worlds.TryGetValue(runtimeKey, out var world) ? world : null;
+
+        public static LuauFlowWorldContext ContextFor(LuauFlowRuntime runtime)
         {
-            if (runtime == null || _configuring != runtime || !runtime.IsOwner || _claimed ||
-                runtime.DriverMode == LuauFlowStepDriverMode.EnginePlayerLoop)
-                throw new InvalidOperationException("Driver must be claimed once by the configured host");
-            _claimed = true;
-            return (frame, dt) => Step(runtime, frame, dt);
+            if (runtime != null)
+                for (int i = 0; i < Worlds.Count; ++i)
+                    if (Worlds.Values[i].Current == runtime) return Worlds.Values[i];
+            throw new InvalidOperationException("Runtime is not owned by this Unity session");
+        }
+
+        public static Func<uint, double, LfStepStatus> ClaimDriver(LuauFlowRuntime runtime) =>
+            ContextFor(runtime).ClaimDriver(runtime);
+
+        public static LuauFlowRuntime Start(LuauFlowOptions options, Action<LuauFlowRuntime> configure = null) =>
+            Create(0, options, configure).Current;
+
+        public static LuauFlowWorldContext Create(uint runtimeKey, LuauFlowOptions options,
+            Action<LuauFlowRuntime> configure = null)
+        {
+            if (Driving || _closing || _starting || Worlds.ContainsKey(runtimeKey) || LuauFlowRuntime.InRuntimeCallback)
+                throw new InvalidOperationException("World already started or transitioning");
+            _starting = true;
+            var world = new LuauFlowWorldContext(runtimeKey);
+            Worlds.Add(runtimeKey, world);
+            try
+            {
+                world.Start(options, configure);
+                if (!_installed && options.Driver == LuauFlowStepDriverMode.EnginePlayerLoop)
+                {
+                    Install(true);
+                    _installed = true;
+                }
+                return world;
+            }
+            catch { world.Dispose(); throw; }
+            finally { _starting = false; }
+        }
+
+        internal static void Remove(LuauFlowWorldContext world)
+        {
+            if (Get(world.RuntimeKey) != world) return;
+            Worlds.Remove(world.RuntimeKey);
+            if (world.RuntimeKey == 0) BeforeStep = AfterStep = null;
+            if (_installed && Worlds.Count == 0) { Install(false); _installed = false; }
+        }
+
+        public static bool Destroy(uint runtimeKey)
+        {
+            var world = Get(runtimeKey);
+            if (world == null) return false;
+            world.Shutdown();
+            return true;
+        }
+        public static void Shutdown() => Destroy(0);
+        public static void ShutdownAll()
+        {
+            if (_closing) return;
+            _closing = true;
+            try
+            {
+                var snapshot = new List<LuauFlowWorldContext>(Worlds.Values);
+                foreach (var world in snapshot) world.Dispose();
+                BeforeStep = AfterStep = null;
+            }
+            finally { _closing = false; }
+        }
+        private static void Tick()
+        {
+            // A hook may dispose any context. Continue at the next greater key.
+            for (int i = 0; i < Worlds.Count;)
+            {
+                var world = Worlds.Values[i];
+                world.Tick();
+                while (i > 0 && (i >= Worlds.Count || Worlds.Keys[i - 1] > world.RuntimeKey)) --i;
+                while (i < Worlds.Count && Worlds.Keys[i] <= world.RuntimeKey) ++i;
+            }
         }
 #if UNITY_EDITOR
-        private static FileSystemWatcher _watcher;
-        private static readonly ConcurrentQueue<(object Source, string Path)> Changes = new();
+        private static void PlayModeChanged(PlayModeStateChange state)
+        {
+            if (state == PlayModeStateChange.ExitingPlayMode) ShutdownAll();
+        }
 #endif
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
         {
-            Shutdown();
-            Application.quitting -= Shutdown;
-            Application.quitting += Shutdown;
+            ShutdownAll();
+            Application.quitting -= ShutdownAll;
+            Application.quitting += ShutdownAll;
 #if UNITY_EDITOR
-            AssemblyReloadEvents.beforeAssemblyReload -= Shutdown;
-            AssemblyReloadEvents.beforeAssemblyReload += Shutdown;
+            AssemblyReloadEvents.beforeAssemblyReload -= ShutdownAll;
+            AssemblyReloadEvents.beforeAssemblyReload += ShutdownAll;
             EditorApplication.playModeStateChanged -= PlayModeChanged;
             EditorApplication.playModeStateChanged += PlayModeChanged;
 #endif
@@ -58,7 +131,56 @@ namespace LuauFlow.Unity.Core
             else if (level >= 2) Debug.LogWarning(message);
         }
 
-        public static LuauFlowRuntime Start(LuauFlowOptions options, Action<LuauFlowRuntime> configure)
+        private static void Install(bool enable)
+        {
+            var loop = PlayerLoop.GetCurrentPlayerLoop();
+            for (int i = 0; i < loop.subSystemList.Length; ++i)
+            {
+                if (loop.subSystemList[i].type != typeof(FixedUpdate)) continue;
+                var list = new List<PlayerLoopSystem>(loop.subSystemList[i].subSystemList);
+                list.RemoveAll(item => item.type == typeof(LuauFlowWorld));
+                if (enable) list.Add(new PlayerLoopSystem { type = typeof(LuauFlowWorld), updateDelegate = Tick });
+                loop.subSystemList[i].subSystemList = list.ToArray();
+                PlayerLoop.SetPlayerLoop(loop);
+                return;
+            }
+            if (enable) throw new InvalidOperationException("Unity FixedUpdate not found");
+        }
+
+    }
+
+    public sealed class LuauFlowWorldContext : IDisposable
+    {
+        public uint RuntimeKey { get; }
+        internal LuauFlowWorldContext(uint key) { RuntimeKey = key; }
+        public void Reboot()
+        {
+            if (_starting || Current == null) throw new InvalidOperationException("World unavailable");
+            Current.Reboot();
+        }
+        public LuauFlowRuntime Current { get; private set; }
+        public event Action BeforeStep;
+        public event Action AfterStep;
+        private LuauFlowStepDriverToken _driver;
+        private uint _frame;
+        private ulong _runtimeId;
+        private bool _driving, _hasFrame, _claimed, _starting;
+        private LuauFlowRuntime _configuring;
+        internal Func<uint, double, LfStepStatus> ClaimDriver(LuauFlowRuntime runtime)
+        {
+            if (runtime == null || _configuring != runtime || !runtime.IsOwner || _claimed ||
+                runtime.DriverMode == LuauFlowStepDriverMode.EnginePlayerLoop)
+                throw new InvalidOperationException("Driver must be claimed once by the configured host");
+            _claimed = true;
+            return (frame, dt) => Step(runtime, frame, dt);
+        }
+#if UNITY_EDITOR
+        private FileSystemWatcher _watcher;
+        private string _scriptRoot;
+        private readonly ConcurrentQueue<(object Source, ulong Generation, string Path)> Changes = new();
+#endif
+
+        internal LuauFlowRuntime Start(LuauFlowOptions options, Action<LuauFlowRuntime> configure)
         {
             if (Current != null || _starting || _driving)
                 throw new InvalidOperationException("World already started or transitioning");
@@ -69,6 +191,7 @@ namespace LuauFlow.Unity.Core
                 runtime = LuauFlowRuntime.Create(options);
                 _driver = runtime.RegisterDriver(options.Driver);
                 _claimed = false;
+                Current = runtime;
                 _configuring = runtime;
                 try { configure?.Invoke(runtime); }
                 finally { _configuring = null; }
@@ -84,9 +207,10 @@ namespace LuauFlow.Unity.Core
                 _runtimeId = runtime.RuntimeId;
                 _frame = 0;
                 _hasFrame = false;
-                if (runtime.DriverMode == LuauFlowStepDriverMode.EnginePlayerLoop) Install(true);
+
 #if UNITY_EDITOR
-                var watchRoot = options.Source is UnityScriptSource ? Path.Combine(ScriptRoot, "Game") : ScriptRoot;
+                _scriptRoot = (options.Source as UnityScriptSource)?.Root ?? (options.Source as DirectoryScriptSource)?.Root;
+                var watchRoot = options.Source is UnityScriptSource ? Path.Combine(_scriptRoot, "Game") : _scriptRoot;
                 if (!options.Deterministic && Directory.Exists(watchRoot))
                 {
                     _watcher = new FileSystemWatcher(watchRoot, "*.luau") { IncludeSubdirectories = true };
@@ -107,87 +231,72 @@ namespace LuauFlow.Unity.Core
             finally { _starting = false; }
         }
 
-        private static void Install(bool enable)
-        {
-            var loop = PlayerLoop.GetCurrentPlayerLoop();
-            for (int i = 0; i < loop.subSystemList.Length; ++i)
-            {
-                if (loop.subSystemList[i].type != typeof(FixedUpdate)) continue;
-                var list = new List<PlayerLoopSystem>(loop.subSystemList[i].subSystemList);
-                list.RemoveAll(item => item.type == typeof(LuauFlowWorld));
-                if (enable) list.Add(new PlayerLoopSystem { type = typeof(LuauFlowWorld), updateDelegate = Tick });
-                loop.subSystemList[i].subSystemList = list.ToArray();
-                PlayerLoop.SetPlayerLoop(loop);
-                return;
-            }
-            if (enable) throw new InvalidOperationException("Unity FixedUpdate not found");
-        }
-
-        private static void Tick()
+        internal void Tick()
         {
             if (Current == null || Current.DriverMode != LuauFlowStepDriverMode.EnginePlayerLoop) return;
-            Step(Current, _frame + 1, Time.fixedDeltaTime);
+            Step(Current, _runtimeId == Current.RuntimeId ? _frame + 1 : 1, Time.fixedDeltaTime);
         }
 
-        private static LfStepStatus Step(LuauFlowRuntime runtime, uint frame, double dt)
+        private LfStepStatus Step(LuauFlowRuntime runtime, uint frame, double dt)
         {
-            if (!runtime.IsOwner || _driving) return LfStepStatus.Busy;
+            if (LuauFlowRuntime.InRuntimeCallback || !runtime.IsOwner || _driving || LuauFlowWorld.Driving) return LfStepStatus.Busy;
             if (runtime != Current || !runtime.CanUse) return LfStepStatus.InvalidState;
             if (_runtimeId != runtime.RuntimeId) { _hasFrame = false; _runtimeId = runtime.RuntimeId; }
             if (_hasFrame && unchecked((int)(frame - _frame)) <= 0) return LfStepStatus.InvalidArgument;
-            _driving = true;
+            LuauFlowWorld.Driving = _driving = true;
             try
             {
 #if UNITY_EDITOR
                 while (Changes.TryDequeue(out var change))
                 {
-                    if (change.Source != _watcher || !change.Path.EndsWith(".luau", StringComparison.Ordinal) ||
+                    if (change.Source != _watcher || change.Generation != runtime.RuntimeId || !change.Path.EndsWith(".luau", StringComparison.Ordinal) ||
                         Path.GetFileName(change.Path).Length <= 5) continue;
-                    var name = Path.GetRelativePath(ScriptRoot, change.Path).Replace('\\','/');
+                    var name = Path.GetRelativePath(_scriptRoot, change.Path).Replace('\\','/');
                     var prefix = name.StartsWith("Game/") ? "@game/" : name.StartsWith("Generated/") ? "@luauflow-gen/" : "@luauflow/";
                     var module = name.Substring(name.IndexOf('/')+1);
                     var result = runtime.HotReload(prefix + module.Substring(0, module.Length-5));
+                    if (runtime != Current || _runtimeId != runtime.RuntimeId || !runtime.CanUse)
+                        return LfStepStatus.Busy;
                     if (result.Status != 0) Debug.LogWarning(result.Diagnostic);
                 }
 #endif
+                if (runtime != Current || _runtimeId != runtime.RuntimeId || !runtime.CanUse)
+                    return LfStepStatus.Busy;
                 BeforeStep?.Invoke();
+                if (RuntimeKey == 0) LuauFlowWorld.RaiseBefore();
                 if (Current != runtime || _runtimeId != runtime.RuntimeId) return LfStepStatus.Busy;
                 var status = runtime.ExecuteStep(_driver, frame, dt);
                 if (status == LfStepStatus.Ok && Current == runtime && _runtimeId == runtime.RuntimeId)
-                { _frame = frame; _hasFrame = true; AfterStep?.Invoke(); }
+                { _frame = frame; _hasFrame = true; AfterStep?.Invoke(); if (RuntimeKey == 0) LuauFlowWorld.RaiseAfter(); }
                 return status;
             }
             catch (Exception e) { runtime.Fault(e); Debug.LogException(e); return LfStepStatus.Faulted; }
-            finally { _driving = false; }
+            finally { LuauFlowWorld.Driving = _driving = false; }
         }
 
 #if UNITY_EDITOR
-        private static void PlayModeChanged(PlayModeStateChange state)
-        {
-            if (state == PlayModeStateChange.ExitingPlayMode) Shutdown();
-        }
-        private static void Changed(object sender, FileSystemEventArgs args) => Changes.Enqueue((sender, args.FullPath));
+        private void Changed(object sender, FileSystemEventArgs args) => Changes.Enqueue((sender, Current?.RuntimeId ?? 0UL, args.FullPath));
 #endif
-        public static void Shutdown()
+        public void Dispose() => Shutdown();
+        public void Shutdown()
         {
             if (_starting) throw new InvalidOperationException("Cannot shut down during startup");
             if (Current == null) Detach();
             else Current.Dispose();
         }
 
-        private static void Detach()
+        private void Detach()
         {
 #if UNITY_EDITOR
             _watcher?.Dispose();
             _watcher = null;
             while (Changes.TryDequeue(out _)) { }
 #endif
-            var runtime = Current;
             Current = null;
             BeforeStep = AfterStep = null;
             _driver = default;
             _claimed = false;
-            if (runtime?.DriverMode == LuauFlowStepDriverMode.EnginePlayerLoop) Install(false);
+            LuauFlowWorld.Remove(this);
         }
     }
 }

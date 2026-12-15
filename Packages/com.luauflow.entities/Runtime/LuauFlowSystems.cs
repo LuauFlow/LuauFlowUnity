@@ -23,32 +23,35 @@ namespace LuauFlow.Unity.Entities
         }
         protected override void OnUpdate()
         {
-            var bridge = LuauFlowEcsWorld.Active;
-            if (bridge == null || !bridge.Running || !bridge.Manager.Equals(EntityManager)) return;
-            bridge.Complete();
-            bridge.Commands.Clear();
-            bridge.Payloads.Clear();
+            for (int i = 0; i < LuauFlowEcsWorld.Count; ++i)
+            {
+                var active = LuauFlowEcsWorld.At(i);
+                if (!active.Running || !active.Manager.Equals(EntityManager)) continue;
+                active.Complete();
+                active.Commands.Clear();
+                active.Payloads.Clear();
+            }
             if (_dead.IsEmptyIgnoreFilter) return;
             using var array = _dead.ToEntityArray(Allocator.Temp);
             foreach (var e in array)
             {
-                var h = EntityManager.GetComponentData<LuauFlowCleanup>(e).Value;
-                if (!bridge.Host.Destroy(LuauFlowEcsWorld.Key(e), h))
+                if (!EntityManager.HasComponent<LuauFlowCleanup>(e)) continue;
+                var cleanup = EntityManager.GetComponentData<LuauFlowCleanup>(e);
+                var bridge = LuauFlowEcsWorld.Find(EntityManager, cleanup.Registration.RuntimeKey);
+                if (bridge == null || !bridge.Running || bridge.Runtime.RuntimeId != cleanup.RuntimeId) continue;
+                if (!bridge.Host.Destroy(LuauFlowEcsWorld.Key(e), cleanup.Value))
                 {
-                    LuauFlowWorld.Current.Fault(new InvalidOperationException("ECS cleanup failed"));
-                    return;
+                    bridge.Runtime.Fault(new InvalidOperationException("ECS cleanup failed"));
+                    continue;
                 }
-                EntityManager.RemoveComponent<LuauFlowCleanup>(e);
+                if (EntityManager.HasComponent<LuauFlowCleanup>(e) &&
+                    EntityManager.GetComponentData<LuauFlowCleanup>(e).RuntimeId == cleanup.RuntimeId)
+                    EntityManager.RemoveComponent<LuauFlowCleanup>(e);
             }
         }
         protected override void OnDestroy()
         {
-            var bridge = LuauFlowEcsWorld.Active;
-            if (bridge != null && bridge.Manager.Equals(EntityManager))
-            {
-                bridge.Complete();
-                LuauFlowWorld.Shutdown();
-            }
+            LuauFlowEcsWorld.DisposeWorlds(EntityManager);
         }
     }
 
@@ -60,21 +63,39 @@ namespace LuauFlow.Unity.Entities
             ComponentType.Exclude<LuauFlowCleanup>());
         protected override void OnUpdate()
         {
-            var bridge = LuauFlowEcsWorld.Active;
-            if (bridge == null || !bridge.Running || !bridge.Manager.Equals(EntityManager) || _pending.IsEmptyIgnoreFilter) return;
+            if (_pending.IsEmptyIgnoreFilter) return;
             using var array = _pending.ToEntityArray(Allocator.Temp);
             foreach (var e in array)
             {
+                if (!EntityManager.HasComponent<LuauFlowPendingSpawn>(e)) continue;
                 var request = EntityManager.GetComponentData<LuauFlowPendingSpawn>(e);
-                uint script = LuauFlowWorld.Current.InternName(request.ScriptName.ToString());
-                var h = bridge.Host.Spawn(LuauFlowEcsWorld.Key(e), script, request.Flags, request.ExecutorIndex);
-                if (h.Raw == 0)
+                var bridge = LuauFlowEcsWorld.Find(EntityManager, request.RuntimeKey);
+                if (bridge == null || !bridge.Running || EntityManager.HasComponent<LuauFlowEntityId>(e)) continue;
+                try
                 {
-                    LuauFlowWorld.Current.Fault(new InvalidOperationException("ECS spawn failed"));
-                    return;
+                    uint script = bridge.Runtime.InternName(request.ScriptName.ToString());
+                    var h = bridge.Host.Spawn(LuauFlowEcsWorld.Key(e), script, request.Flags, request.ExecutorIndex);
+                    if (h.Raw == 0)
+                    {
+                        ++bridge.RefusedSpawns;
+                    }
+                    else
+                    {
+                        EntityManager.AddComponentData(e, new LuauFlowEntityId { Value = h,
+                            RuntimeId = bridge.Runtime.RuntimeId, RuntimeKey = request.RuntimeKey });
+                        EntityManager.AddComponentData(e, new LuauFlowCleanup { Value = h,
+                            RuntimeId = bridge.Runtime.RuntimeId, Registration = request });
+                    }
                 }
-                EntityManager.AddComponentData(e, new LuauFlowEntityId { Value = h });
-                EntityManager.AddComponentData(e, new LuauFlowCleanup { Value = h, Registration = request });
+                catch (ArgumentException)
+                {
+                    ++bridge.RefusedSpawns;
+                }
+                catch (Exception error)
+                {
+                    bridge.Runtime.Fault(error);
+                }
+                if (!EntityManager.HasComponent<LuauFlowPendingSpawn>(e)) continue;
                 EntityManager.RemoveComponent<LuauFlowPendingSpawn>(e);
             }
         }
@@ -85,13 +106,18 @@ namespace LuauFlow.Unity.Entities
     {
         protected override void OnUpdate()
         {
-            var bridge = LuauFlowEcsWorld.Active;
-            if (bridge == null || !bridge.Running || !bridge.Manager.Equals(EntityManager)) return;
-            bridge.AllocationStart = bridge.AllocationCounter?.Invoke() ?? 0;
-            long start = Stopwatch.GetTimestamp();
-            EntityManager.CompleteDependencyBeforeRO<LuauFlowEntityId>();
-            bridge.DrainReceipts(GetComponentLookup<LuauFlowEntityId>(true));
-            bridge.LastDrainTicks = Stopwatch.GetTimestamp() - start;
+            if (LuauFlowEcsWorld.Count == 0) return;
+            for (int i = 0; i < LuauFlowEcsWorld.Count; ++i)
+            {
+                var bridge = LuauFlowEcsWorld.At(i);
+                if (!bridge.Running || !bridge.Manager.Equals(EntityManager)) continue;
+                bridge.AllocationStart = bridge.AllocationCounter?.Invoke() ?? 0;
+                long start = Stopwatch.GetTimestamp();
+                EntityManager.CompleteDependencyBeforeRO<LuauFlowEntityId>();
+                bridge.DrainReceipts(GetComponentLookup<LuauFlowEntityId>(true));
+                bridge.LastAllocated = (bridge.AllocationCounter?.Invoke() ?? 0) - bridge.AllocationStart;
+                bridge.LastDrainTicks = Stopwatch.GetTimestamp() - start;
+            }
         }
     }
 
@@ -100,11 +126,18 @@ namespace LuauFlow.Unity.Entities
     {
         protected override void OnUpdate()
         {
-            var bridge = LuauFlowEcsWorld.Active;
-            if (bridge == null || !bridge.Running || !bridge.Manager.Equals(EntityManager)) return;
-            var status = bridge.Advance(SystemAPI.Time.DeltaTime);
-            bridge.LastAllocated = (bridge.AllocationCounter?.Invoke() ?? 0) - bridge.AllocationStart;
-            if (status != LfStepStatus.Ok && status != LfStepStatus.Busy) UnityEngine.Debug.LogError("LuauFlow ECS step failed " + status);
+            for (int i = 0; i < LuauFlowEcsWorld.Count;)
+            {
+                var bridge = LuauFlowEcsWorld.At(i);
+                if (!bridge.Running || !bridge.Manager.Equals(EntityManager)) { ++i; continue; }
+                bridge.AllocationStart = bridge.AllocationCounter?.Invoke() ?? 0;
+                var status = bridge.Advance(SystemAPI.Time.DeltaTime);
+                bridge.LastAllocated += (bridge.AllocationCounter?.Invoke() ?? 0) - bridge.AllocationStart;
+                if (status != LfStepStatus.Ok && status != LfStepStatus.Busy)
+                    UnityEngine.Debug.LogError("LuauFlow ECS step failed " + bridge.RuntimeKey + " " + status);
+                while (i > 0 && (i >= LuauFlowEcsWorld.Count || LuauFlowEcsWorld.At(i-1).RuntimeKey > bridge.RuntimeKey)) --i;
+                while (i < LuauFlowEcsWorld.Count && LuauFlowEcsWorld.At(i).RuntimeKey <= bridge.RuntimeKey) ++i;
+            }
         }
     }
 }

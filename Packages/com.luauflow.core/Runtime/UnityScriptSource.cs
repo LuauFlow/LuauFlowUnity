@@ -8,11 +8,14 @@ namespace LuauFlow.Unity.Core
 {
     internal sealed class UnityScriptSource : ILuauFlowScriptSource
     {
-        private readonly DirectoryScriptSource _game = new DirectoryScriptSource(LuauFlowWorld.ScriptRoot);
+        private readonly DirectoryScriptSource _game;
+        internal string Root { get; }
         private readonly DirectoryScriptSource _package;
 
-        internal UnityScriptSource()
+        internal UnityScriptSource(string root)
         {
+            Root = Path.GetFullPath(root);
+            _game = new DirectoryScriptSource(Root);
 #if UNITY_EDITOR
             var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(LuauFlowWorld).Assembly);
             if (package == null) throw new DirectoryNotFoundException("Install com.luauflow.core through Package Manager");

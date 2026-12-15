@@ -53,7 +53,31 @@ public sealed class ValidationController : MonoBehaviour
             LuauFlowAgent.Configure(runtime);
         });
         if (advance(1, .02) != LfStepStatus.Ok) throw new Exception("Failed to restart after configuration error");
+        Func<uint, double, LfStepStatus> driveOther = null;
+        options.Policy = new LfRuntimePolicy
+        {
+            Load = LfScriptLoadPolicy.SourceOnly,
+            CheckModule = (from, path, entry, reload) => path.Length > 0,
+            ValidateScript = (path, bytes, format, reload) => bytes.Length > 0 && format == LfScriptFormat.Source,
+            AuthorizeIntent = (id, frame, message, subject, bytes, asyncToken) => true,
+            Limits = new LfRuntimeLimits { MaxEntities = 4 }
+        };
+        using var second = LuauFlowWorld.Create(9, options, runtime =>
+        {
+            driveOther = LuauFlowWorld.ClaimDriver(runtime);
+            LuauFlowAgent.Configure(runtime);
+        });
+        if (LuauFlowWorld.Get(8) != null || LuauFlowAgent.GetHost(9) == LuauFlowAgent.Host ||
+            driveOther(7, .04) != LfStepStatus.Ok || second.Current.PolicyHash == 0 ||
+            !second.Current.TryGetResourceStats(out var stats) || stats.LoadedModules.Current == 0)
+            throw new Exception("Instance configuration or isolation failed");
+        ulong generation = second.Current.RuntimeId;
+        second.Reboot();
+        if (generation == second.Current.RuntimeId || driveOther(1, .01) != LfStepStatus.Ok ||
+            advance(2, .02) != LfStepStatus.Ok) throw new Exception("Reboot changed another clock");
         first.Dispose();
+        if (driveOther(2, .01) != LfStepStatus.Ok) throw new Exception("Default shutdown affected second instance");
+        Debug.Log("LF_ISOLATION_PASS");
         if (LuauFlowWorld.Current != null || LuauFlowAgent.Host != null)
             throw new Exception("Direct disposal left the world active");
         Debug.Log("LF_LIFECYCLE_PASS");
