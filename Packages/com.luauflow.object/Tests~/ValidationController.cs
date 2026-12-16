@@ -86,7 +86,11 @@ public sealed class ValidationController : MonoBehaviour
     private static void QuerySmoke()
     {
         var options = new LuauFlowOptions(LuauFlowWorld.CreateScriptSource(),"@game/query_smoke");
+        options.PerformanceConfig = new LfRuntimePerformanceConfig
+            { GarbageCollection = LfGCMode.Fixed, WatchdogClockInterval = 16 };
         using var runtime = LuauFlowRuntime.Create(options);
+        if ((runtime.Features & LfRuntimeFeatures.PerformanceConfig) == 0)
+            throw new InvalidOperationException("Missing native performance extension");
         var token = runtime.RegisterDriver(options.Driver);
         int count = 0;
         runtime.RegisterQuery("playerSample", new[] { LfQueryKind.Number, LfQueryKind.Bool, LfQueryKind.Vec3 },
@@ -98,6 +102,7 @@ public sealed class ValidationController : MonoBehaviour
             }, nullable:true);
         if (!runtime.Boot() || runtime.ExecuteStep(token,1,.02) != LfStepStatus.Ok || count != 1)
             throw new InvalidOperationException("Native query callback failed", runtime.LastError);
+        Debug.Log("LF_PERFORMANCE_CONFIG_PASS");
         Debug.Log("LF_QUERY_PASS");
     }
     private static PatrolExecutor Spawn(string label, Vector3 position, uint flags)
