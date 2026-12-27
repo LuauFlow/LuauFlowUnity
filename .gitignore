@@ -213,7 +213,10 @@ Thumbs.db.meta
 .luauflow-backup-*.meta
 UnityValidation.meta
 
-# SDK runtime dependencies only
+# SDK editor compiler for Win64
+!/Packages/com.luauflow.core/Tools~/win-x64/LuauFlowCompiler.exe
+
+# SDK runtime dependencies
 !/Packages/com.luauflow.core/Runtime/Managed/LuauFlow.Protocol.dll
 !/Packages/com.luauflow.core/Runtime/Managed/LuauFlow.Protocol.dll.meta
 !/Packages/com.luauflow.core/Runtime/Managed/LuauFlow.Runtime.dll

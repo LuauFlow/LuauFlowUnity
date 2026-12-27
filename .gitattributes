@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.dll binary
 *.so binary
+*.exe binary
+LuauFlowCompiler binary

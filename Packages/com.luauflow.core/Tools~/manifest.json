@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "sdkRevision": "unity-tools-1",
+  "luauCommit": "d87dca357ec377579c12e68651356f7d08fbedfb",
+  "luauVersion": "0.750",
+  "lspVersion": "1.70.1",
+  "compilerSha256": "bf59af9e2b085945cdc651d68f1ae883fe99764c1f19f4d803a8a087e799c34b",
+  "files": [
+    {
+      "path": "AnalyzeLuau.py",
+      "sha256": "3dd28d1123915927664e0979ae7d137b9b512d458ffb87a478ae1f5e44002e61"
+    },
+    {
+      "path": "LuauFlowBufferGen.py",
+      "sha256": "8573d61037867ca26b73d4ab3574ef86687235a2e213c0fb2613c8fa80914f87"
+    },
+    {
+      "path": "Protocols/Core.buffer.yaml",
+      "sha256": "aa4c27cdc8b048e5a0db655e6a5040e638243d78d05ff5a88854136c2c2e9fcd"
+    },
+    {
+      "path": "Protocols/CoreDeterminism.buffer.yaml",
+      "sha256": "b547f2ac2e0ba82e9ef55498b6c8bd364f97eccc1a8e6adcfe833762bf2fb2d0"
+    },
+    {
+      "path": "Protocols/CorePresentation.buffer.yaml",
+      "sha256": "d830a81931a75e89302271bb3e687b2eac68582ff5e57a1923ac23040274e7f3"
+    },
+    {
+      "path": "Protocols/CoreRealtime.buffer.yaml",
+      "sha256": "1998101205c7e6c8e284dc497d8e7e1a19f0767f9afa1a2c8de0b0f9d8e93044"
+    },
+    {
+      "path": "PublishBytecode.py",
+      "sha256": "c8e7bcbe80ac874be794a03dee59faf688dc0144dd9b34089a02f4b6dd2f4ede"
+    },
+    {
+      "path": "Types/luauflow.d.luau",
+      "sha256": "b46bfd4dd8ccf7cc926b7ecd0b34749b491197fc95a169fa896459425d27fc41"
+    },
+    {
+      "path": "linux-x64/LuauFlowCompiler",
+      "sha256": "ac046b2f8111597b76432d5c21780d77cd43b3633b6db4c0e26a9af7c4775c12"
+    },
+    {
+      "path": "luau_version.json",
+      "sha256": "6e6326b7697917d7790b92bdbfe511bf434f3d7a5127dfb3782b8ed8c5a1aa30"
+    },
+    {
+      "path": "win-x64/LuauFlowCompiler.exe",
+      "sha256": "bf59af9e2b085945cdc651d68f1ae883fe99764c1f19f4d803a8a087e799c34b"
+    }
+  ]
+}
