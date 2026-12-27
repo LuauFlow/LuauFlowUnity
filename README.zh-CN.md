@@ -4,28 +4,30 @@
 
 在 Unity 中运行 Luau 状态机。Core 管理 VM 与逻辑时钟，Object 连接 GameObject，Entities 按批次派发命令。两种宿主可以共用同一个 Runtime。移动、动画等动作由项目执行。
 
-## 试用 Unity 开发工具链
+## Unity 工具链 [v0.3.0](https://github.com/LuauFlow/LuauFlowUnity/releases/tag/v0.3.0)
 
-[开发提交](https://github.com/LuauFlow/LuauFlowUnity/tree/52d8675bc112e9beb57f351137dbd65b912cf3d0) 包含项目协议、Luau 类型检查、Runtime 诊断、Play Mode DAP 调试和字节码构建。按[工具链安装指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#install)安装，或在下方示例中将所有 LuauFlow 包的 `#v0.2.0` 换成 `#52d8675bc112e9beb57f351137dbd65b912cf3d0`。包版本字段仍为 `0.2.0`，请核对锁文件中的提交号和 Core 工具清单中的 `unity-tools-1`。该开发提交仍有性能发布阻断。
+[安装包](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#install)后，运行 **Tools → LuauFlow → Check Environment**。Core 提供[项目协议生成与校验](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#protocols)、[Luau 类型导出与静态检查](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#types)、[Runtime 诊断](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#diagnostics)和 [DAP 调试](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#dap)。诊断与调试仅限 Editor Play Mode。Player 默认加载源码，[字节码发布](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#bytecode)需显式启用。
 
-## 安装 0.2.0
+**已知性能问题**　Win64 原生基准持续分配 64 KiB 时，三轮整帧 P99 的中位数从 13.1 µs 升至 15.8 µs，回退 20.61%，超过 5% 上限。
+
+## 安装 0.3.0
 
 先安装 Git，再将需要的条目合并到项目 `Packages/manifest.json` 的 `dependencies`。每种配置都要显式保留 Core。各包使用相同标签，将项目的 `Packages/packages-lock.json` 一起纳入版本管理。
 
 ```json
 {
   "dependencies": {
-    "com.luauflow.core": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.core#v0.2.0",
-    "com.luauflow.object": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.object#v0.2.0",
+    "com.luauflow.core": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.core#v0.3.0",
+    "com.luauflow.object": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.object#v0.3.0",
     "com.unity.entities": "1.3.14",
-    "com.luauflow.entities": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.entities#v0.2.0"
+    "com.luauflow.entities": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.entities#v0.3.0"
   }
 }
 ```
 
 只使用 GameObject 时，保留 Core 和 Object 两项。仅使用 ECS 时，保留 Core、LuauFlow Entities 和 `com.unity.entities`。示例固定 Unity Entities 1.3.14，以复现验证环境。已有兼容版本的项目可保留原版本。
 
-升级时，将所有已安装的 LuauFlow Git URL 一起改为 `#v0.2.0`。等待解析完成，在 `Packages/packages-lock.json` 中确认各 LuauFlow 包的 `source` 为 `git`，且 `hash` 相同。
+从 [v0.2.0](https://github.com/LuauFlow/LuauFlowUnity/tree/v0.2.0) 或开发提交升级时，将所有已安装的 LuauFlow Git URL 一起改为 `#v0.3.0`。在 `Packages/packages-lock.json` 中确认各包的 `source` 均为 `git` 且 `hash` 相同。Core 的 `Tools~/manifest.json` 中 `sdkRevision` 应为 `unity-tools-1`。
 
 | 包 | 适用场景 | 依赖 |
 | --- | --- | --- |
@@ -64,11 +66,11 @@ Core 从包内读取 [`@luauflow`](Packages/com.luauflow.core/Scripts~/LuauFlow)
 
 ## 在同一播放会话中运行多个实例
 
-[`v0.2.0`](https://github.com/LuauFlow/LuauFlowUnity/tree/v0.2.0) 已包含多实例、访问策略和资源配额。默认世界继续使用 `LuauFlowWorld.Start`，实例键为 0。另一个实例可调用 `LuauFlowWorld.Create(7, options, LuauFlowAgent.Configure)`，通过 `LuauFlowWorld.Get(7)` 查询并用 `LuauFlowWorld.Destroy(7)` 释放。`CreateScriptSource(scriptsRoot)` 接收包含 `Game` 子目录的独立脚本根。
+默认世界继续使用 `LuauFlowWorld.Start`，实例键为 0。另一个实例可调用 `LuauFlowWorld.Create(7, options, LuauFlowAgent.Configure)`，通过 `LuauFlowWorld.Get(7)` 查询并用 `LuauFlowWorld.Destroy(7)` 释放。`CreateScriptSource(scriptsRoot)` 接收包含 `Game` 子目录的独立脚本根。
 
 为 Agent 和 Authoring 设置相同的 `RuntimeKey`。同一实例内混合使用 Object 和 Entities 时，由 `EcsSystemGroup` 独占驱动。用 `LuauFlowEcsWorld.Find(manager, key)` 取对应桥接。各自的策略、逻辑帧、回执与故障独立。旧世代的票据不得用于重启后的实例。业务授权和跨实例事件转换由项目实现。
 
-[多实例接入示例](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#instances) · [Unity 开发工具链](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#tools) · [Player 与 IL2CPP](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#player) · [访问策略与配额](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/07-Advanced-Topics.md#modules)
+[多实例接入示例](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#instances) · [Unity 开发工具链](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#tools) · [Player 与 IL2CPP](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#player) · [访问策略](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/07-Advanced-Topics.md#modules) · [资源配额](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/07-Advanced-Topics.md#limits)
 
 ## 许可
 

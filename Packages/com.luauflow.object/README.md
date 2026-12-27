@@ -1,12 +1,12 @@
-# LuauFlow Object 0.2.0
+# LuauFlow Object 0.3.0
 
 Merge these entries into `Packages/manifest.json`.
 
 ```json
 {
   "dependencies": {
-    "com.luauflow.core": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.core#v0.2.0",
-    "com.luauflow.object": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.object#v0.2.0"
+    "com.luauflow.core": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.core#v0.3.0",
+    "com.luauflow.object": "https://github.com/LuauFlow/LuauFlowUnity.git?path=/Packages/com.luauflow.object#v0.3.0"
   }
 }
 ```
