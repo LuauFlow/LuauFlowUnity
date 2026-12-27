@@ -62,10 +62,12 @@ public static class LuauFlowBuild
         string path = Array.IndexOf(args, "-lfMixed") >= 0
             ? CreateScene(Type.GetType("MixedValidation, Assembly-CSharp", true), "Assets/Mixed.unity")
             : CreateScene(typeof(ValidationController), "Assets/Patrol.unity");
+        var development = Array.IndexOf(args, "-lfDevelopment") >= 0;
         var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
-            scenes = new[] {path}, locationPathName = output, target = BuildTarget.StandaloneWindows64, options = BuildOptions.None
+            scenes = new[] {path}, locationPathName = output, target = BuildTarget.StandaloneWindows64, options = development ? BuildOptions.Development : BuildOptions.None
         });
+        Debug.Log("LF_BUILD_MODE " + (((result.summary.options & BuildOptions.Development) != 0) ? "Development" : "Release"));
         Debug.Log("LF_BUILD " + result.summary.result + " backend=" + PlayerSettings.GetScriptingBackend(target) +
             " stripping=" + PlayerSettings.GetManagedStrippingLevel(target));
         if (result.summary.result != BuildResult.Succeeded) throw new Exception("Player build failed");

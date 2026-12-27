@@ -15,6 +15,9 @@ public sealed class ValidationController : MonoBehaviour
     {
         try
         {
+#if !UNITY_EDITOR
+            CheckEditorIsolation();
+#endif
             Debug.Log("LF_LOCKSTEP " + Lockstep.Run(Path.Combine(Application.streamingAssetsPath, "LuauFlow"), LuauFlowWorld.CreateScriptSource()));
             QuerySmoke();
             LifecycleSmoke();
@@ -27,6 +30,21 @@ public sealed class ValidationController : MonoBehaviour
         }
         catch (Exception e) { Fail(e); }
     }
+#if !UNITY_EDITOR
+    private static void CheckEditorIsolation()
+    {
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            if (assembly.GetName().Name == "LuauFlow.Unity.Core.Editor" ||
+                assembly.GetType("LuauFlow.Unity.Core.Editor.LuauFlowDap", false) != null)
+                throw new InvalidOperationException("Editor DAP adapter found in Player");
+        var options = new LuauFlowOptions(LuauFlowWorld.CreateScriptSource(), "@game/patrol") { EnableDebugger = true };
+        bool rejected = false;
+        try { using var unexpected = LuauFlowWorld.Create(7, options); }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("Editor Play Mode")) { rejected = true; }
+        if (!rejected || LuauFlowWorld.Get(7) != null) throw new InvalidOperationException("Player accepted a debugger");
+        Debug.Log("LF_EDITOR_ISOLATION_PASS " + (Debug.isDebugBuild ? "Development" : "Release"));
+    }
+#endif
     private static void LifecycleSmoke()
     {
         var options = new LuauFlowOptions(LuauFlowWorld.CreateScriptSource(), "@game/patrol");
