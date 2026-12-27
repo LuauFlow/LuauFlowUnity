@@ -4,6 +4,10 @@ English · [简体中文](README.zh-CN.md) · [Unity integration guide](https://
 
 Run Luau state machines in a Unity project. Core owns the VM and the frame clock. Add Object for GameObjects, Entities for batch dispatch, or both for one shared simulation. Your project implements movement, animation and other actions.
 
+## Try the Unity development tools
+
+The [development commit](https://github.com/LuauFlow/LuauFlowUnity/tree/52d8675bc112e9beb57f351137dbd65b912cf3d0) adds project protocols, Luau type checking, runtime diagnostics, Play Mode DAP debugging and bytecode builds. Follow the [toolchain installation guide](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/en/06-Unity-Integration.md#install) or replace `#v0.2.0` on every LuauFlow package below with `#52d8675bc112e9beb57f351137dbd65b912cf3d0`. Package versions still read `0.2.0`. Check the lock file revision and look for `unity-tools-1` in the Core tool manifest. A performance regression still blocks a tagged release.
+
 ## Install 0.2.0
 
 Install Git and merge the entries you need into `Packages/manifest.json`. Always include Core explicitly. Use the same tag for each package and commit your project's `Packages/packages-lock.json`.

@@ -4,6 +4,10 @@
 
 在 Unity 中运行 Luau 状态机。Core 管理 VM 与逻辑时钟，Object 连接 GameObject，Entities 按批次派发命令。两种宿主可以共用同一个 Runtime。移动、动画等动作由项目执行。
 
+## 试用 Unity 开发工具链
+
+[开发提交](https://github.com/LuauFlow/LuauFlowUnity/tree/52d8675bc112e9beb57f351137dbd65b912cf3d0) 包含项目协议、Luau 类型检查、Runtime 诊断、Play Mode DAP 调试和字节码构建。按[工具链安装指南](https://github.com/LuauFlow/LuauFlow/blob/main/UserGuide/zh-CN/06-Unity-Integration.md#install)安装，或在下方示例中将所有 LuauFlow 包的 `#v0.2.0` 换成 `#52d8675bc112e9beb57f351137dbd65b912cf3d0`。包版本字段仍为 `0.2.0`，请核对锁文件中的提交号和 Core 工具清单中的 `unity-tools-1`。该开发提交仍有性能发布阻断。
+
 ## 安装 0.2.0
 
 先安装 Git，再将需要的条目合并到项目 `Packages/manifest.json` 的 `dependencies`。每种配置都要显式保留 Core。各包使用相同标签，将项目的 `Packages/packages-lock.json` 一起纳入版本管理。
