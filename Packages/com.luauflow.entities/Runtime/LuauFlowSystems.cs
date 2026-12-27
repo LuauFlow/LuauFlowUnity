@@ -129,11 +129,23 @@ namespace LuauFlow.Unity.Entities
             for (int i = 0; i < LuauFlowEcsWorld.Count;)
             {
                 var bridge = LuauFlowEcsWorld.At(i);
-                if (!bridge.Running || !bridge.Manager.Equals(EntityManager)) { ++i; continue; }
+                if (!bridge.Manager.Equals(EntityManager)) { ++i; continue; }
+#if UNITY_EDITOR
+                if (bridge.ResumePending)
+                {
+                    // Jobs may have been registered since the last stop. Do not
+                    // reuse the drain lookup or touch the queued receipts. The
+                    // host checks each binding through the current EntityManager.
+                    bridge.Complete();
+                    EntityManager.CompleteDependencyBeforeRO<LuauFlowEntityId>();
+                }
+                else
+#endif
+                if (!bridge.Running) { ++i; continue; }
                 bridge.AllocationStart = bridge.AllocationCounter?.Invoke() ?? 0;
                 var status = bridge.Advance(SystemAPI.Time.DeltaTime);
                 bridge.LastAllocated += (bridge.AllocationCounter?.Invoke() ?? 0) - bridge.AllocationStart;
-                if (status != LfStepStatus.Ok && status != LfStepStatus.Busy)
+                if (status != LfStepStatus.Ok && status != LfStepStatus.Busy && status != LfStepStatus.DebugPaused)
                     UnityEngine.Debug.LogError("LuauFlow ECS step failed " + bridge.RuntimeKey + " " + status);
                 while (i > 0 && (i >= LuauFlowEcsWorld.Count || LuauFlowEcsWorld.At(i-1).RuntimeKey > bridge.RuntimeKey)) --i;
                 while (i < LuauFlowEcsWorld.Count && LuauFlowEcsWorld.At(i).RuntimeKey <= bridge.RuntimeKey) ++i;

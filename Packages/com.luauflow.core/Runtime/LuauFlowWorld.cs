@@ -13,9 +13,9 @@ using System.Collections.Concurrent;
 
 namespace LuauFlow.Unity.Core
 {
-    public static class LuauFlowWorld
+    public static partial class LuauFlowWorld
     {
-        public static string ScriptRoot => Path.Combine(Application.streamingAssetsPath, "LuauFlow", "Scripts");
+        public static string ScriptRoot => UnityScriptSource.DefaultRoot;
         public static ILuauFlowScriptSource CreateScriptSource() => new UnityScriptSource(ScriptRoot);
         public static ILuauFlowScriptSource CreateScriptSource(string scriptsRoot) => new UnityScriptSource(scriptsRoot);
         private static readonly SortedList<uint, LuauFlowWorldContext> Worlds = new();
@@ -106,9 +106,23 @@ namespace LuauFlow.Unity.Core
             }
         }
 #if UNITY_EDITOR
+        [InitializeOnLoadMethod]
+        private static void InstallEditorHooks()
+        {
+            // Script reload during Play can install a new domain without
+            // repeating SubsystemRegistration. Restore ownership and cleanup.
+            _diagnosticThread = Environment.CurrentManagedThreadId;
+            AssemblyReloadEvents.beforeAssemblyReload -= ShutdownAll;
+            AssemblyReloadEvents.beforeAssemblyReload += ShutdownAll;
+            EditorApplication.playModeStateChanged -= PlayModeChanged;
+            EditorApplication.playModeStateChanged += PlayModeChanged;
+        }
+
         private static void PlayModeChanged(PlayModeStateChange state)
         {
-            if (state == PlayModeStateChange.ExitingPlayMode) ShutdownAll();
+            if (state != PlayModeStateChange.ExitingPlayMode) return;
+            _diagnosticThread = 0;
+            ShutdownAll();
         }
 #endif
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -118,10 +132,7 @@ namespace LuauFlow.Unity.Core
             Application.quitting -= ShutdownAll;
             Application.quitting += ShutdownAll;
 #if UNITY_EDITOR
-            AssemblyReloadEvents.beforeAssemblyReload -= ShutdownAll;
-            AssemblyReloadEvents.beforeAssemblyReload += ShutdownAll;
-            EditorApplication.playModeStateChanged -= PlayModeChanged;
-            EditorApplication.playModeStateChanged += PlayModeChanged;
+            InstallEditorHooks();
 #endif
         }
 
@@ -177,6 +188,40 @@ namespace LuauFlow.Unity.Core
 #if UNITY_EDITOR
         private FileSystemWatcher _watcher;
         private string _scriptRoot;
+        private LfDebugStop _paused;
+        private bool _resumeRequested;
+        private LfDebugResumeMode _resumeMode;
+
+        private bool HasPausedFrame => Current != null && Current.IsOwner &&
+            Current.State == LfRuntimeState.DebugPaused && _paused.PauseId != 0 &&
+            _paused.RuntimeId == Current.RuntimeId && _runtimeId == Current.RuntimeId;
+
+        // The debugger can request continuation, but cannot advance a world.
+        // Detach cancels any pending single-step and permits an ordinary continue.
+        public bool DebugResumePending => HasPausedFrame && (_resumeRequested || !Current.DebuggerAttached);
+
+        public bool RequestDebugResume(in LfDebugStop stop, LfDebugResumeMode mode = LfDebugResumeMode.Continue)
+        {
+            if (!HasPausedFrame || _resumeRequested || LuauFlowWorld.Driving || _driving ||
+                (uint)mode > (uint)LfDebugResumeMode.StepOut || !Current.TryGetDebugStop(out var active) ||
+                active.PauseId != _paused.PauseId || stop.PauseId != active.PauseId ||
+                stop.RuntimeId != active.RuntimeId || stop.FrameIndex != active.FrameIndex ||
+                stop.DeltaTime != active.DeltaTime || stop.Reason != active.Reason) return false;
+            _resumeMode = mode;
+            _resumeRequested = true;
+            return true;
+        }
+
+        private void CancelContinuation()
+        {
+            _paused = default;
+            _resumeRequested = false;
+        }
+
+        internal string EditorScriptRoot => _scriptRoot;
+        internal bool EditorPackageScripts { get; private set; }
+        internal LfRuntimeLimits EditorLimits { get; private set; }
+        internal ulong EditorVMByteLimit { get; private set; }
         private readonly ConcurrentQueue<(object Source, ulong Generation, string Path)> Changes = new();
 #endif
 
@@ -188,6 +233,18 @@ namespace LuauFlow.Unity.Core
             LuauFlowRuntime runtime = null;
             try
             {
+#if UNITY_EDITOR
+                if (options?.EnableDebugger == true && !EditorApplication.isPlaying)
+                    throw new InvalidOperationException("LuauFlow debugging requires Editor Play Mode.");
+                // Capture the same value as Runtime.Create before any query
+                // provider or configure callback can change the caller's options.
+                EditorLimits = options?.Policy?.Limits ?? default;
+                EditorVMByteLimit = (options?.MaxVMMemoryMB ?? 0u) * 1024UL * 1024UL;
+#else
+                if (options?.EnableDebugger == true)
+                    throw new InvalidOperationException("LuauFlow debugging requires Editor Play Mode.");
+#endif
+                options = LuauFlowWorld.PrepareOptions(options);
                 runtime = LuauFlowRuntime.Create(options);
                 _driver = runtime.RegisterDriver(options.Driver);
                 _claimed = false;
@@ -209,8 +266,10 @@ namespace LuauFlow.Unity.Core
                 _hasFrame = false;
 
 #if UNITY_EDITOR
+                if (runtime.DebuggerEnabled) runtime.OnRuntimeUnavailable += (_, _) => CancelContinuation();
                 _scriptRoot = (options.Source as UnityScriptSource)?.Root ?? (options.Source as DirectoryScriptSource)?.Root;
-                var watchRoot = options.Source is UnityScriptSource ? Path.Combine(_scriptRoot, "Game") : _scriptRoot;
+                EditorPackageScripts = options.Source is UnityScriptSource;
+                var watchRoot = EditorPackageScripts ? Path.Combine(_scriptRoot, "Game") : _scriptRoot;
                 if (!options.Deterministic && Directory.Exists(watchRoot))
                 {
                     _watcher = new FileSystemWatcher(watchRoot, "*.luau") { IncludeSubdirectories = true };
@@ -240,32 +299,49 @@ namespace LuauFlow.Unity.Core
         private LfStepStatus Step(LuauFlowRuntime runtime, uint frame, double dt)
         {
             if (LuauFlowRuntime.InRuntimeCallback || !runtime.IsOwner || _driving || LuauFlowWorld.Driving) return LfStepStatus.Busy;
-            if (runtime != Current || !runtime.CanUse) return LfStepStatus.InvalidState;
-            if (_runtimeId != runtime.RuntimeId) { _hasFrame = false; _runtimeId = runtime.RuntimeId; }
+            if (runtime != Current) return LfStepStatus.InvalidState;
+#if UNITY_EDITOR
+            bool resume = HasPausedFrame;
+            if (resume)
+            {
+                if (frame != _paused.FrameIndex ||
+                    (runtime.DriverMode == LuauFlowStepDriverMode.ExternalLogicFrame && dt != _paused.DeltaTime))
+                    return LfStepStatus.InvalidArgument;
+                if (!DebugResumePending) return LfStepStatus.DebugPaused;
+            }
+            else
+#endif
+            if (!runtime.CanUse) return LfStepStatus.InvalidState;
+            if (_runtimeId != runtime.RuntimeId) { _hasFrame = false; _frame = 0; _runtimeId = runtime.RuntimeId; }
             if (_hasFrame && unchecked((int)(frame - _frame)) <= 0) return LfStepStatus.InvalidArgument;
             LuauFlowWorld.Driving = _driving = true;
             try
             {
+                LfStepStatus status;
 #if UNITY_EDITOR
-                while (Changes.TryDequeue(out var change))
+                if (resume)
                 {
-                    if (change.Source != _watcher || change.Generation != runtime.RuntimeId || !change.Path.EndsWith(".luau", StringComparison.Ordinal) ||
-                        Path.GetFileName(change.Path).Length <= 5) continue;
-                    var name = Path.GetRelativePath(_scriptRoot, change.Path).Replace('\\','/');
-                    var prefix = name.StartsWith("Game/") ? "@game/" : name.StartsWith("Generated/") ? "@luauflow-gen/" : "@luauflow/";
-                    var module = name.Substring(name.IndexOf('/')+1);
-                    var result = runtime.HotReload(prefix + module.Substring(0, module.Length-5));
+                    var mode = runtime.DebuggerAttached ? _resumeMode : LfDebugResumeMode.Continue;
+                    status = runtime.ResumeStep(_driver, _paused, mode);
+                    if (status != LfStepStatus.Busy) CancelContinuation();
+                }
+                else
+#endif
+                {
+#if UNITY_EDITOR
+                    if (!ApplyChanges(runtime)) return LfStepStatus.Busy;
+#endif
                     if (runtime != Current || _runtimeId != runtime.RuntimeId || !runtime.CanUse)
                         return LfStepStatus.Busy;
-                    if (result.Status != 0) Debug.LogWarning(result.Diagnostic);
+                    BeforeStep?.Invoke();
+                    if (RuntimeKey == 0) LuauFlowWorld.RaiseBefore();
+                    if (Current != runtime || _runtimeId != runtime.RuntimeId) return LfStepStatus.Busy;
+                    status = runtime.ExecuteStep(_driver, frame, dt);
                 }
+#if UNITY_EDITOR
+                if (status == LfStepStatus.DebugPaused && !runtime.TryGetDebugStop(out _paused))
+                    throw new InvalidOperationException("Missing LuauFlow paused frame.");
 #endif
-                if (runtime != Current || _runtimeId != runtime.RuntimeId || !runtime.CanUse)
-                    return LfStepStatus.Busy;
-                BeforeStep?.Invoke();
-                if (RuntimeKey == 0) LuauFlowWorld.RaiseBefore();
-                if (Current != runtime || _runtimeId != runtime.RuntimeId) return LfStepStatus.Busy;
-                var status = runtime.ExecuteStep(_driver, frame, dt);
                 if (status == LfStepStatus.Ok && Current == runtime && _runtimeId == runtime.RuntimeId)
                 { _frame = frame; _hasFrame = true; AfterStep?.Invoke(); if (RuntimeKey == 0) LuauFlowWorld.RaiseAfter(); }
                 return status;
@@ -275,6 +351,22 @@ namespace LuauFlow.Unity.Core
         }
 
 #if UNITY_EDITOR
+        private bool ApplyChanges(LuauFlowRuntime runtime)
+        {
+            while (Changes.TryDequeue(out var change))
+            {
+                if (change.Source != _watcher || change.Generation != runtime.RuntimeId || !change.Path.EndsWith(".luau", StringComparison.Ordinal) ||
+                    Path.GetFileName(change.Path).Length <= 5) continue;
+                var name = Path.GetRelativePath(_scriptRoot, change.Path).Replace('\\','/');
+                var prefix = name.StartsWith("Game/") ? "@game/" : name.StartsWith("Generated/") ? "@luauflow-gen/" : "@luauflow/";
+                var module = name.Substring(name.IndexOf('/')+1);
+                var result = runtime.HotReload(prefix + module.Substring(0, module.Length-5));
+                if (runtime != Current || _runtimeId != runtime.RuntimeId || !runtime.CanUse) return false;
+                if (result.Status != 0) Debug.LogWarning(result.Diagnostic);
+            }
+            return true;
+        }
+
         private void Changed(object sender, FileSystemEventArgs args) => Changes.Enqueue((sender, Current?.RuntimeId ?? 0UL, args.FullPath));
 #endif
         public void Dispose() => Shutdown();

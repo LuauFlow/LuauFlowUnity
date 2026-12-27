@@ -75,17 +75,27 @@ namespace LuauFlow.Unity.Entities
         private readonly LuauFlowRuntime _runtime;
         private readonly Func<uint,double,LfStepStatus> _drive;
         internal bool Running => !_disposed && _runtime.State == LfRuntimeState.Running;
+#if UNITY_EDITOR
+        private readonly LuauFlowWorldContext _world;
+        // Only the Step system may resume. Cleanup, spawn and receipt drain
+        // must still see Running == false for the suspended logical frame.
+        internal bool ResumePending => !_disposed && _world.Current == _runtime && _world.DebugResumePending;
+#endif
         internal LfStepStatus Advance(double dt)
         {
             ulong id = _runtime.RuntimeId;
             var result = _drive(Frame + 1, dt);
-            if (result == LfStepStatus.Ok && _runtime.RuntimeId == id) ++Frame;
+            if (result == LfStepStatus.Ok && Running && _runtime.RuntimeId == id) ++Frame;
             return result;
         }
 
         public LuauFlowEcsWorld(LuauFlowRuntime runtime, EntityManager manager, ushort[] supported, int capacity = 4096)
         {
-            RuntimeKey = LuauFlowWorld.ContextFor(runtime).RuntimeKey;
+            var world = LuauFlowWorld.ContextFor(runtime);
+            RuntimeKey = world.RuntimeKey;
+#if UNITY_EDITOR
+            _world = world;
+#endif
             if (Worlds.ContainsKey(RuntimeKey) || runtime.DriverMode != LuauFlowStepDriverMode.EcsSystemGroup)
                 throw new InvalidOperationException("Expected one ECS bridge for this runtime");
             _runtime = runtime;
@@ -117,6 +127,7 @@ namespace LuauFlow.Unity.Entities
         private void Unavailable(ulong id, LfUnavailableReason reason)
         {
             _draining = false;
+            _receiptIds = default;
             Complete();
             Commands.Clear();
             Payloads.Clear();
